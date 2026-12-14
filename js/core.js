@@ -229,6 +229,7 @@ async function loadUserAndTenant(user) {
     document.body.setAttribute('data-module', state.businessType);
     
     if (tenant.darkMode) document.body.classList.add('dark-mode');
+    if (typeof window.syncThemeToggleIcon === 'function') window.syncThemeToggleIcon();
 
     // 7. መተግበሪያውን ማሳየት እና ዘርፉን መጫን
     document.getElementById('mainApp').classList.add('show');
@@ -422,14 +423,44 @@ window.toggleModernMenu = function() {
   document.getElementById('modernMobileMenu').classList.toggle('open');
 };
 
+window.syncThemeToggleIcon = function() {
+  const btn = document.getElementById('hdrThemeBtn');
+  if (!btn) return;
+  const isDark = document.body.classList.contains('dark-mode');
+  btn.textContent = isDark ? '☀️' : '🌙';
+  btn.title = isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+};
+
 window.toggleDarkModeBtn = async function() {
   const isDark = !document.body.classList.contains('dark-mode');
   if (isDark) document.body.classList.add('dark-mode');
   else document.body.classList.remove('dark-mode');
+  window.syncThemeToggleIcon();
   
   if (state.tenantId) {
     try {
       await updateDoc(doc(db, 'tenants', state.tenantId), { darkMode: isDark });
     } catch (e) { console.error("Dark mode save failed", e); }
+  }
+};
+
+// ═══════════════════════════════════════════
+// 🏢 HAMBURGER (☰) -> BRANCH SWITCH BRIDGE
+// ═══════════════════════════════════════════
+window.handleHamburgerBranchSwitch = function(e) {
+  if (e) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  if (typeof window.openGymBranchPopover === 'function') {
+    window.openGymBranchPopover();
+    return;
+  }
+  if (typeof window.openBranchSwitchModal === 'function') {
+    window.openBranchSwitchModal();
+    return;
+  }
+  if (typeof window.toggleModernMenu === 'function') {
+    window.toggleModernMenu();
   }
 };
