@@ -12,6 +12,20 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="css/theme.css">
+
+<style id="hyCheckInSummaryFixStyle">
+  #hySummarySummaryCard .hy-summary-tiles {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+  @media (min-width: 640px) {
+    #hySummarySummaryCard .hy-summary-tiles {
+      grid-template-columns: repeat(4, 1fr);
+    }
+  }
+</style>
+
 </head>
 <body>
 
@@ -354,6 +368,11 @@
             '<div class="hy-stat-val" id="hyTileBalance">' + nums.balance + '</div>' +
             '<div class="hy-stat-lbl">Profit</div>' +
           '</div>' +
+          '<div class="hy-stat-tile">' +
+            '<div class="hy-stat-icon">🏋️</div>' +
+            '<div class="hy-stat-val" id="hyTileCheckIns">0</div>' +
+            '<div class="hy-stat-lbl">Today Check-in</div>' +
+          '</div>' +
         '</div>';
       banner.insertAdjacentElement('afterend', sumCard);
     } else if (sumCard && nums) {
@@ -363,6 +382,9 @@
       if (tInc) tInc.textContent = nums.income;
       if (tExp) tExp.textContent = nums.expense;
       if (tBal) tBal.textContent = nums.balance;
+      const tChk = document.getElementById('hyTileCheckIns');
+      const mChk = document.getElementById('mobTodayCheckIns');
+      if (tChk && mChk) tChk.textContent = (mChk.textContent || '0').trim();
     }
 
     // Keep legacy summary hidden only when the enhanced summary card is synced
