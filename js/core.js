@@ -403,7 +403,11 @@ export function switchPage(panelId, btnEl) {
   if (state.module?.onPageChange) state.module.onPageChange(panelId);
 
   applyFullPageLanguage(state.language);
-  setTimeout(() => applyDesktopTabCards(), 150);
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
+  setTimeout(() => {
+    applyDesktopTabCards();
+    if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
+  }, 150);
 }
 window.switchPage = switchPage;
 
@@ -464,3 +468,32 @@ window.handleHamburgerBranchSwitch = function(e) {
     window.toggleModernMenu();
   }
 };
+
+
+// ═══════════════════════════════════════════
+// 🌐 FULL PAGE & DYNAMIC CONTENT LANGUAGE SYNC
+// ═══════════════════════════════════════════
+window.syncAllLanguage = function(lang) {
+  const targetLang = lang || state.language || 'am';
+  state.language = targetLang;
+  applyFullPageLanguage(targetLang);
+  if (typeof window.applyGymLanguage === 'function') {
+    window.applyGymLanguage(targetLang);
+  }
+};
+
+let langMutTimer = null;
+const globalLangObserver = new MutationObserver(() => {
+  clearTimeout(langMutTimer);
+  langMutTimer = setTimeout(() => {
+    if (typeof window.applyGymLanguage === 'function') {
+      window.applyGymLanguage(state.language);
+    }
+  }, 80);
+});
+window.addEventListener('DOMContentLoaded', () => {
+  const appEl = document.getElementById('mainApp');
+  const modalEl = document.getElementById('globalModalContainer');
+  if (appEl) globalLangObserver.observe(appEl, { childList: true, subtree: true });
+  if (modalEl) globalLangObserver.observe(modalEl, { childList: true, subtree: true });
+});
