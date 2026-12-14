@@ -35,6 +35,17 @@
   }
 </style>
 
+
+<style id="hyHideTabBranchSwitcherStyle">
+  #modulePanels select[id*="branch" i]:not(#newBranchName),
+  #modulePanels select[id*="Branch" i]:not(#newBranchName),
+  #modulePanels .branch-selector,
+  #modulePanels .branch-switcher,
+  #modulePanels .branch-filter {
+    display: none !important;
+  }
+</style>
+
 </head>
 <body>
 
@@ -920,8 +931,12 @@
       pill.innerHTML = '🏢 <span>' + labelText + '</span> ▾';
     }
 
-    document.querySelectorAll('select[id*="branch" i], select[id*="Branch" i]').forEach(sel => {
+    document.querySelectorAll('#modulePanels select[id*="branch" i], #modulePanels select[id*="Branch" i]').forEach(sel => {
       if (sel.id === 'newBranchName') return;
+      sel.style.display = 'none';
+      if (sel.parentElement && sel.parentElement.tagName === 'LABEL') {
+        sel.parentElement.style.display = 'none';
+      }
       const targetVal = selected === 'all' ? 'all' : selected;
       const hasOption = Array.from(sel.options).some(o => o.value === targetVal || o.textContent.trim() === targetVal);
       if (hasOption && sel.value !== targetVal) {
