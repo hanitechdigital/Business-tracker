@@ -488,6 +488,7 @@
   function runEnhancements() {
     syncThemeToggleIcon();
     enhanceMobileHomeLayout();
+    if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage();
     const tenant = window.state?.tenantData || window.tenantData || window.currentTenant || {};
     const exp = tenant.expiryDate || null;
     window.renderExpiryNotification(exp);
