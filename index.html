@@ -184,8 +184,8 @@
     </div>
     <div class="h-right">
       <span class="role-badge" id="hdrRoleBadge">👑 Owner</span>
-      <button class="h-btn" onclick="toggleDarkModeBtn()" title="Toggle Theme">🔔</button>
-      <button class="h-btn" onclick="toggleModernMenu()" title="Menu">☰</button>
+      <button class="h-btn" id="hdrThemeBtn" onclick="toggleDarkModeBtn()" title="Toggle Theme">🌙</button>
+      <button class="h-btn" id="hdrHamburgerBtn" onclick="window.handleHamburgerBranchSwitch ? window.handleHamburgerBranchSwitch(event) : (window.openGymBranchPopover ? window.openGymBranchPopover() : toggleModernMenu())" title="Switch Branch">☰</button>
       <button class="h-btn" onclick="logout()" title="Sign Out" style="width:32px; height:32px; font-size:13px;">🚪</button>
     </div>
     <div class="modern-mobile-menu" id="modernMobileMenu"></div>
@@ -476,7 +476,17 @@
     textEl.textContent = '🚨 አካውንቱ Active ሆኖ ግን የደንበኝነት ጊዜው ከ ' + diffDays + ' ቀን በፊት (' + expiryDateStr + ') Expired ሆኗል!';
   };
 
+
+  function syncThemeToggleIcon() {
+    const btn = document.getElementById('hdrThemeBtn');
+    if (!btn) return;
+    const isDark = document.body.classList.contains('dark-mode');
+    btn.textContent = isDark ? '☀️' : '🌙';
+    btn.title = isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+  }
+
   function runEnhancements() {
+    syncThemeToggleIcon();
     enhanceMobileHomeLayout();
     const tenant = window.state?.tenantData || window.tenantData || window.currentTenant || {};
     const exp = tenant.expiryDate || null;
