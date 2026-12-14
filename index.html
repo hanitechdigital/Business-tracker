@@ -36,16 +36,6 @@
 </style>
 
 
-<style id="hyHideTabBranchSwitcherStyle">
-  #modulePanels select[id*="branch" i]:not(#newBranchName),
-  #modulePanels select[id*="Branch" i]:not(#newBranchName),
-  #modulePanels .branch-selector,
-  #modulePanels .branch-switcher,
-  #modulePanels .branch-filter {
-    display: none !important;
-  }
-</style>
-
 </head>
 <body>
 
@@ -737,8 +727,8 @@
 </script>
 
 
-<!-- GLOBAL TOP BRANCH SWITCHER FOR ALL MODULES -->
-<style id="hyGlobalBranchSwitcherStyle">
+<!-- UNIFIED BRANCH SWITCHER, TAB BRANCH CLEANUP & EMPLOYEE BRANCH ASSIGN -->
+<style id="hyUnifiedSystemPatchStyle">
   #hyGlobalBranchModal {
     position: fixed;
     inset: 0;
@@ -832,6 +822,36 @@
   body.dark-mode .hy-gb-pill {
     color: #FCD23A;
   }
+
+  /* Hide branch switchers/filters inside tabs across all modules, EXCEPT employee branch assign & newBranchName */
+  #modulePanels select[id*="branch" i]:not(#newBranchName):not(#hyEmployeeBranchSelect),
+  #modulePanels select[id*="Branch" i]:not(#newBranchName):not(#hyEmployeeBranchSelect),
+  #modulePanels .branch-selector,
+  #modulePanels .branch-switcher,
+  #modulePanels .branch-filter,
+  #modulePanels [data-branch-switcher],
+  #modulePanels [data-branch-filter] {
+    display: none !important;
+  }
+
+  .hy-emp-branch-wrap {
+    margin: 10px 0 12px;
+  }
+  .hy-emp-branch-label {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+  .hy-emp-branch-select {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border, #cbd5e1);
+    background: var(--card-bg, #ffffff);
+    color: var(--text-main, #0f172a);
+    font-size: 13.5px;
+  }
 </style>
 
 <div id="hyGlobalBranchModal" onclick="if(event.target===this) window.hyCloseGlobalBranchModal()">
@@ -847,7 +867,7 @@
   </div>
 </div>
 
-<script id="hyGlobalBranchSwitcherScript">
+<script id="hyUnifiedSystemPatchScript">
 (function() {
   const STORAGE_KEY = 'hy_selected_branch_v1';
 
@@ -867,30 +887,57 @@
 
   window.hyGetSelectedBranch = getStoredBranch;
 
-  function collectBranchNames() {
-    const names = new Set();
-    const tenant = window.state?.tenantData || {};
+  function cleanBranchLabel(raw) {
+    return String(raw || '')
+      .replace(/[🏢📊✅❌✓×x]/gi, ' ')
+      .replace(/\(all branches\)/gi, ' ')
+      .replace(/ሁሉም\s*ቅርንጫፎች?/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function isAllBranchToken(raw) {
+    const t = String(raw || '').toLowerCase().trim();
+    return !t || t === 'all' || t === 'all branches' || t.includes('ሁሉም') || t.includes('all ቅርንጫፍ') || t.includes('ቅርንጫፎች');
+  }
+
+  function collectUniqueBranchNames() {
+    const mapByLower = new Map();
+
+    function addName(candidate) {
+      const cleaned = cleanBranchLabel(candidate);
+      if (!cleaned || isAllBranchToken(cleaned)) return;
+      const key = cleaned.toLowerCase();
+      if (!mapByLower.has(key)) {
+        mapByLower.set(key, cleaned);
+      }
+    }
+
+    const tenant = window.state?.tenantData || window.tenantData || {};
     if (Array.isArray(tenant.branches)) {
       tenant.branches.forEach(b => {
-        if (typeof b === 'string' && b.trim()) names.add(b.trim());
-        else if (b && b.name) names.add(String(b.name).trim());
+        if (typeof b === 'string') addName(b);
+        else if (b && b.name) addName(b.name);
       });
     }
-    document.querySelectorAll('#branchesList div, select[id*="branch" i] option, select[id*="Branch" i] option').forEach(el => {
-      const txt = (el.textContent || el.value || '').replace(/^🏢\s*/, '').trim();
-      if (txt && !/^all/i.test(txt) && !/^ሁሉም/i.test(txt) && !/^select/i.test(txt)) {
-        names.add(txt);
-      }
+
+    document.querySelectorAll('#branchesList div, #branchesList button, #branchesList span, select[id*="branch" i] option, select[id*="Branch" i] option').forEach(el => {
+      addName(el.textContent || el.value || '');
     });
-    if (names.size === 0) names.add('Main');
-    return Array.from(names);
+
+    if (mapByLower.size === 0) {
+      mapByLower.set('main', 'Main');
+    }
+    return Array.from(mapByLower.values());
   }
+
+  window.hyGetUniqueBranches = collectUniqueBranchNames;
 
   function renderGlobalBranchList() {
     const listEl = document.getElementById('hyGbList');
     if (!listEl) return;
     const current = getStoredBranch();
-    const branches = collectBranchNames();
+    const branches = collectUniqueBranchNames();
     const isAm = (window.state?.language || 'am') === 'am';
 
     const options = [
@@ -899,7 +946,8 @@
     ];
 
     listEl.innerHTML = options.map(opt => {
-      const active = current === opt.key;
+      const active = (current === 'all' && opt.key === 'all') ||
+        (current !== 'all' && current.toLowerCase() === opt.key.toLowerCase());
       return '<button type="button" class="hy-gb-item ' + (active ? 'active' : '') + '" onclick="window.hySelectGlobalBranch(\'' + String(opt.key).replace(/'/g, "\\'") + '\')">' +
         '<span>' + opt.label + '</span>' +
         '<span>' + (active ? '✅' : '') + '</span>' +
@@ -907,11 +955,61 @@
     }).join('');
   }
 
+  function removeRedundantTabBranchControls() {
+    const panels = document.getElementById('modulePanels');
+    if (!panels) return;
+
+    // 1. Remove redundant branch filter/selector <select> elements inside tabs
+    panels.querySelectorAll('select').forEach(sel => {
+      if (sel.id === 'newBranchName' || sel.id === 'hyEmployeeBranchSelect' || sel.closest('.hy-emp-branch-wrap')) return;
+      const idNameCls = ((sel.id || '') + ' ' + (sel.name || '') + ' ' + (sel.className || '')).toLowerCase();
+      const hasBranchOption = Array.from(sel.options || []).some(opt => {
+        const t = (opt.textContent || opt.value || '').toLowerCase();
+        return t.includes('branch') || t.includes('ቅርንጫፍ');
+      });
+      if (idNameCls.includes('branch') || hasBranchOption) {
+        const parent = sel.parentElement;
+        if (sel.getAttribute('for')) {
+          const lbl = panels.querySelector('label[for="' + sel.id + '"]');
+          if (lbl) lbl.remove();
+        }
+        sel.remove();
+        if (parent && parent !== panels && parent.children.length === 0 && (parent.textContent || '').trim().length < 25) {
+          parent.remove();
+        }
+      }
+    });
+
+    // 2. Remove standalone branch filter labels / pills / wrappers inside tabs
+    panels.querySelectorAll('label, button, span, div').forEach(el => {
+      if (!el.isConnected) return;
+      if (el.id === 'newBranchName' || el.id === 'hyEmployeeBranchSelect' || el.closest('.hy-emp-branch-wrap')) return;
+      if (el.querySelector('input, select, textarea, table, canvas, svg')) return;
+
+      const rawTxt = (el.textContent || '').trim();
+      const lowTxt = rawTxt.toLowerCase();
+      const forId = (el.getAttribute('for') || '').toLowerCase();
+      const clsId = ((el.id || '') + ' ' + (el.className || '')).toLowerCase();
+
+      const isStandaloneBranchControl =
+        (forId.includes('branch') && !forId.includes('newbranch') && !forId.includes('hyemployeebranch')) ||
+        ((clsId.includes('branch-filter') || clsId.includes('branch-selector') || clsId.includes('branch-switcher')) && !clsId.includes('emp'));
+
+      const isBranchLabelText =
+        rawTxt.length <= 28 &&
+        (lowTxt === 'branch' || lowTxt === 'ቅርንጫፍ' || lowTxt === 'select branch' || lowTxt === 'ቅርንጫፍ ይምረጡ' || lowTxt === 'all branches' || lowTxt === 'ሁሉም ቅርንጫፍ' || lowTxt === 'ሁሉም ቅርንጫፎች');
+
+      if (isStandaloneBranchControl || (el.tagName === 'LABEL' && isBranchLabelText)) {
+        el.remove();
+      }
+    });
+  }
+
   function syncBranchSelectsAndPill(selected) {
     const isAm = (window.state?.language || 'am') === 'am';
-    const labelText = selected === 'all'
+    const labelText = isAllBranchToken(selected)
       ? (isAm ? 'ሁሉም ቅርንጫፍ' : 'All Branches')
-      : selected;
+      : cleanBranchLabel(selected);
 
     const roleBadge = document.getElementById('hdrRoleBadge');
     let pill = document.getElementById('hyHeaderBranchPill');
@@ -932,25 +1030,22 @@
     }
 
     document.querySelectorAll('#modulePanels select[id*="branch" i], #modulePanels select[id*="Branch" i]').forEach(sel => {
-      if (sel.id === 'newBranchName') return;
-      sel.style.display = 'none';
-      if (sel.parentElement && sel.parentElement.tagName === 'LABEL') {
-        sel.parentElement.style.display = 'none';
-      }
-      const targetVal = selected === 'all' ? 'all' : selected;
-      const hasOption = Array.from(sel.options).some(o => o.value === targetVal || o.textContent.trim() === targetVal);
+      if (sel.id === 'newBranchName' || sel.id === 'hyEmployeeBranchSelect') return;
+      const targetVal = isAllBranchToken(selected) ? 'all' : labelText;
+      const hasOption = Array.from(sel.options).some(o =>
+        o.value === targetVal ||
+        cleanBranchLabel(o.textContent).toLowerCase() === targetVal.toLowerCase()
+      );
       if (hasOption && sel.value !== targetVal) {
         sel.value = targetVal;
         sel.dispatchEvent(new Event('change', { bubbles: true }));
       }
     });
+
+    removeRedundantTabBranchControls();
   }
 
   window.hyOpenGlobalBranchModal = function() {
-    if (typeof window.openGymBranchPopover === 'function' && document.body.getAttribute('data-module') === 'gym') {
-      window.openGymBranchPopover();
-      return;
-    }
     renderGlobalBranchList();
     const modal = document.getElementById('hyGlobalBranchModal');
     if (modal) modal.classList.add('open');
@@ -962,16 +1057,19 @@
   };
 
   window.hySelectGlobalBranch = function(branchKey) {
-    setStoredBranch(branchKey || 'all');
-    syncBranchSelectsAndPill(branchKey || 'all');
+    const normalized = isAllBranchToken(branchKey) ? 'all' : cleanBranchLabel(branchKey);
+    setStoredBranch(normalized);
+    syncBranchSelectsAndPill(normalized);
     renderGlobalBranchList();
     window.hyCloseGlobalBranchModal();
 
     if (typeof window.selectGymBranch === 'function' && document.body.getAttribute('data-module') === 'gym') {
-      window.selectGymBranch(branchKey || 'all');
+      try {
+        window.selectGymBranch(normalized);
+      } catch (e) {}
     }
 
-    window.dispatchEvent(new CustomEvent('hy:branchChanged', { detail: { branch: branchKey || 'all' } }));
+    window.dispatchEvent(new CustomEvent('hy:branchChanged', { detail: { branch: normalized } }));
   };
 
   window.handleHamburgerBranchSwitch = function(e) {
@@ -999,12 +1097,126 @@
     }
   }, true);
 
-  window.addEventListener('DOMContentLoaded', function() {
+  function populateEmployeeBranchSelect() {
+    const sel = document.getElementById('hyEmployeeBranchSelect');
+    if (!sel) return;
+    const branches = collectUniqueBranchNames();
+    const prev = sel.value || (getStoredBranch() !== 'all' ? getStoredBranch() : branches[0] || 'Main');
+
+    sel.innerHTML = branches.map(b =>
+      '<option value="' + b.replace(/"/g, '&quot;') + '">🏢 ' + b + '</option>'
+    ).join('');
+
+    if (branches.some(b => b.toLowerCase() === prev.toLowerCase())) {
+      const match = branches.find(b => b.toLowerCase() === prev.toLowerCase());
+      sel.value = match;
+    } else if (branches.length > 0) {
+      sel.value = branches[0];
+    }
+  }
+
+  function ensureEmployeeBranchField() {
+    const createBtn = Array.from(document.querySelectorAll('#modulePanels button')).find(b => {
+      const t = (b.textContent || '').toLowerCase();
+      return t.includes('create employee') || t.includes('ሰራተኛ ጨምር') || t.includes('add employee');
+    });
+
+    if (!createBtn) return;
+    const card = createBtn.closest('.card') || createBtn.parentElement;
+    if (!card || card.querySelector('#hyEmployeeBranchSelect')) {
+      populateEmployeeBranchSelect();
+      return;
+    }
+
+    const permsHeading = Array.from(card.querySelectorAll('div, label, p, h4')).find(el =>
+      (el.textContent || '').toLowerCase().includes('permissions') || (el.textContent || '').includes('ፈቃዶች')
+    );
+
+    const wrap = document.createElement('div');
+    wrap.className = 'hy-emp-branch-wrap';
+    wrap.innerHTML =
+      '<label class="hy-emp-branch-label" for="hyEmployeeBranchSelect">🏢 Assigned Branch (የሚመደብበት ቅርንጫፍ) *</label>' +
+      '<select id="hyEmployeeBranchSelect" class="hy-emp-branch-select"></select>';
+
+    if (permsHeading && permsHeading.parentElement === card) {
+      card.insertBefore(wrap, permsHeading);
+    } else {
+      createBtn.parentElement.insertBefore(wrap, createBtn);
+    }
+
+    populateEmployeeBranchSelect();
+  }
+
+  function attachEmployeeCreateBranchHook() {
+    if (window.__hyEmpBranchHooked) return;
+    window.__hyEmpBranchHooked = true;
+
+    document.addEventListener('click', function(e) {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const txt = (btn.textContent || '').toLowerCase();
+      if (!txt.includes('create employee') && !txt.includes('ሰራተኛ ጨምር')) return;
+
+      const branchSel = document.getElementById('hyEmployeeBranchSelect');
+      const assignedBranch = branchSel ? branchSel.value : (collectUniqueBranchNames()[0] || 'Main');
+      const emailInput = btn.closest('.card, form, div')?.querySelector('input[type="email"]');
+      const empEmail = (emailInput?.value || '').trim().toLowerCase();
+
+      if (!assignedBranch || !empEmail) return;
+
+      try {
+        const map = JSON.parse(localStorage.getItem('hy_emp_branch_map_v1') || '{}');
+        map[empEmail] = assignedBranch;
+        localStorage.setItem('hy_emp_branch_map_v1', JSON.stringify(map));
+      } catch (err) {}
+
+      setTimeout(async () => {
+        try {
+          const firestoreMod = await import('https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js');
+          const firebaseMod = await import('./firebase.js');
+          const { collection, query, where, getDocs, updateDoc } = firestoreMod;
+          const db = firebaseMod.db;
+          if (!db) return;
+
+          for (const colName of ['users', 'employees']) {
+            const q = query(collection(db, colName), where('email', '==', empEmail));
+            const snap = await getDocs(q);
+            for (const docSnap of snap.docs) {
+              await updateDoc(docSnap.ref, {
+                branch: assignedBranch,
+                branchName: assignedBranch
+              });
+            }
+          }
+        } catch (err) {
+          // Safe fallback
+        }
+      }, 1500);
+    }, true);
+  }
+
+  let patchTimer = null;
+  function runAllPatches() {
     syncBranchSelectsAndPill(getStoredBranch());
-    setTimeout(() => syncBranchSelectsAndPill(getStoredBranch()), 700);
+    ensureEmployeeBranchField();
+  }
+
+  function schedulePatches() {
+    clearTimeout(patchTimer);
+    patchTimer = setTimeout(runAllPatches, 120);
+  }
+
+  window.addEventListener('DOMContentLoaded', function() {
+    attachEmployeeCreateBranchHook();
+    runAllPatches();
+    setTimeout(runAllPatches, 650);
+
+    const observer = new MutationObserver(schedulePatches);
+    observer.observe(document.body, { childList: true, subtree: true });
   });
 })();
 </script>
+
 
 </body>
 </html>
