@@ -1,6 +1,9 @@
 // js/modules/gym.js
 import { db } from '../firebase.js';
-import { collection, addDoc, query, where, serverTimestamp, doc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
+import {
+  collection, addDoc, query, where, serverTimestamp,
+  doc, updateDoc, deleteDoc, onSnapshot, arrayUnion
+} from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
 import { state, esc, escJs, money, todayStr, thisMonthStr, thisYearStr, showToast } from '../core.js';
 
 // ═══════════════════════════════════════════
@@ -13,9 +16,12 @@ let allSales = [];
 let allExpenses = [];
 let allTrainers = [];
 
+let selectedBranch = 'all'; // በ 3 ሰረዝ (☰) ሜኑ የሚመረጥ ቅርንጫፍ
+
 let editingPlanId = null;
 let editingMemberId = null;
 let payingMemberId = null;
+let freezingMemberId = null;
 let editingTrainerId = null;
 let currentTrainerId = null;
 let trainerProfileMonth = thisMonthStr();
@@ -33,10 +39,43 @@ let unsubBranches = null, unsubPlans = null, unsubMembers = null, unsubSales = n
 const PLAN_MODAL_ID = 'gymPlanModal';
 const MEMBER_MODAL_ID = 'gymMemberModal';
 const MEMBER_PAY_MODAL_ID = 'gymMemberPayModal';
+const MEMBER_FREEZE_MODAL_ID = 'gymMemberFreezeModal';
 const TRAINER_MODAL_ID = 'gymTrainerModal';
 const TRAINER_PROFILE_MODAL_ID = 'gymTrainerProfileModal';
+const GYM_DRAWER_ID = 'gymSideDrawer';
 
 const GYM_MODALS_HTML = `
+<!-- ☰ Side Drawer with Branch Selection -->
+<div class="modal-overlay" id="${GYM_DRAWER_ID}" onclick="if(event.target===this) window.closeGymDrawer()">
+  <div class="modal-content" style="max-width:340px; margin-left:auto; margin-right:0; height:100%; max-height:100vh; border-radius:16px 0 0 16px; display:flex; flex-direction:column;">
+    <div class="modal-header">
+      <h3>☰ Menu & Branch</h3>
+      <button class="modal-close" onclick="window.closeGymDrawer()">×</button>
+    </div>
+    <div class="modal-body" style="flex:1; overflow-y:auto;">
+      <div id="gymDrawerBranchSection" style="background:var(--bg); border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:16px; display:none;">
+        <label class="field-label" style="margin-top:0;">🏢 Active Branch Filter</label>
+        <select id="gymDrawerBranchSelect" onchange="window.onDrawerBranchChange(this.value)" style="margin-top:6px;">
+          <option value="all">📊 All Branches</option>
+        </select>
+        <div id="gymDrawerBranchHint" style="font-size:11px; color:var(--text-muted); margin-top:6px;"></div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <button class="btn btn-outline" style="justify-content:flex-start; margin-top:0;" onclick="window.closeGymDrawer(); switchPage('panelMobileHome', null)">🏠 Home</button>
+        <button class="btn btn-outline" style="justify-content:flex-start; margin-top:0;" onclick="window.closeGymDrawer(); switchPage('panelMembers', null)">👥 Members & Check-in</button>
+        <button class="btn btn-outline" style="justify-content:flex-start; margin-top:0;" onclick="window.closeGymDrawer(); switchPage('panelPlans', null)">🎟️ Membership Plans</button>
+        <button class="btn btn-outline" style="justify-content:flex-start; margin-top:0;" onclick="window.closeGymDrawer(); switchPage('panelTrainers', null)">🏋️ Trainers & Pay</button>
+        <button class="btn btn-outline" style="justify-content:flex-start; margin-top:0;" onclick="window.closeGymDrawer(); switchPage('panelSales', null)">📜 Revenue Log</button>
+        <button class="btn btn-outline" style="justify-content:flex-start; margin-top:0;" onclick="window.closeGymDrawer(); switchPage('panel4', null)">💸 Expenses</button>
+        <button class="btn btn-outline" style="justify-content:flex-start; margin-top:0;" onclick="window.closeGymDrawer(); switchPage('panel6', null)">📊 Reports</button>
+        <button class="btn btn-outline" style="justify-content:flex-start; margin-top:0;" onclick="window.closeGymDrawer(); switchPage('panel8', null)">⚙️ Settings</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Plan Modal -->
 <div class="modal-overlay" id="${PLAN_MODAL_ID}">
   <div class="modal-content">
     <div class="modal-header">
@@ -44,10 +83,6 @@ const GYM_MODALS_HTML = `
       <button class="modal-close" onclick="window.closeGymPlanModal()">×</button>
     </div>
     <div class="modal-body">
-      <div id="gymPlanBranchSection" style="display:none;">
-        <label class="field-label" style="margin-top:0;">🏢 Branch *</label>
-        <select id="gymPlanBranch"></select>
-      </div>
       <label class="field-label" style="margin-top:0;">🏋️ Plan Name *</label>
       <input list="gymPlanPresetList" id="gymPlanName" placeholder="e.g. Monthly, Day Pass, 3 Months">
       <datalist id="gymPlanPresetList">
@@ -66,6 +101,7 @@ const GYM_MODALS_HTML = `
   </div>
 </div>
 
+<!-- Member Modal -->
 <div class="modal-overlay" id="${MEMBER_MODAL_ID}">
   <div class="modal-content">
     <div class="modal-header">
@@ -73,10 +109,6 @@ const GYM_MODALS_HTML = `
       <button class="modal-close" onclick="window.closeGymMemberModal()">×</button>
     </div>
     <div class="modal-body">
-      <div id="gymMemberBranchSection" style="display:none;">
-        <label class="field-label" style="margin-top:0;">🏢 Branch *</label>
-        <select id="gymMemberBranch"></select>
-      </div>
       <label class="field-label" style="margin-top:0;">👤 Member Full Name *</label>
       <input type="text" id="gymMemberName" placeholder="e.g. Abebe Bikila">
       <label class="field-label">📞 Phone</label>
@@ -94,16 +126,23 @@ const GYM_MODALS_HTML = `
       <label class="field-label">💰 Paid Amount (ETB)</label>
       <input type="number" id="gymMemberPaid" placeholder="Leave empty for full payment" min="0" step="any" oninput="window.updateMemberUnpaidPreview()">
       <div id="gymMemberUnpaidHint" style="font-size:12.5px; font-weight:700; color:var(--danger); margin-top:6px;">📝 Unpaid: 0.00 ETB</div>
+      <label class="field-label">🗓️ Payment Date (የክፍያ ቀን) *</label>
+      <input type="date" id="gymMemberPaymentDate">
       <label class="field-label">💳 Payment Type</label>
       <select id="gymMemberPaymentType">
         <option value="cash">💵 Cash</option>
         <option value="transfer">🏦 Transfer</option>
       </select>
+      <div id="gymMemberHistorySection" style="display:none; margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+        <div style="font-size:13px; font-weight:800; margin-bottom:8px;">🧾 የክፍያ እና የእድሳት ታሪክ (Payment History)</div>
+        <div id="gymMemberHistoryList"></div>
+      </div>
       <button class="btn btn-success" onclick="window.saveGymMember()" id="saveGymMemberBtn" style="margin-top:14px;">💾 Save Member</button>
     </div>
   </div>
 </div>
 
+<!-- Member Pay Remaining Balance Modal -->
 <div class="modal-overlay" id="${MEMBER_PAY_MODAL_ID}">
   <div class="modal-content">
     <div class="modal-header">
@@ -133,6 +172,33 @@ const GYM_MODALS_HTML = `
   </div>
 </div>
 
+<!-- Member Freeze / Expiry Edit Modal -->
+<div class="modal-overlay" id="${MEMBER_FREEZE_MODAL_ID}">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3>❄️ Freeze / Edit Expiry Date</h3>
+      <button class="modal-close" onclick="window.closeGymMemberFreezeModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div style="background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:14px;">
+        <div style="font-weight:800; font-size:15px;" id="freezeModalMemberName">-</div>
+        <div style="font-size:12px; color:var(--text-muted); margin-top:4px;" id="freezeModalCurrentExpiry">-</div>
+      </div>
+      <label class="field-label" style="margin-top:0;">❄️ Freeze / Extend by Days (ቀናት መጨመር)</label>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <input type="number" id="freezeAddDays" placeholder="e.g. 7, 14, 30" min="1" step="1" style="margin:0; flex:1;" oninput="window.onFreezeDaysInput()">
+        <button class="btn btn-outline" type="button" onclick="window.applyFreezeDays()" style="width:auto; margin:0; padding:10px 12px;">➕ Apply Days</button>
+      </div>
+      <label class="field-label">⏳ New Expiry Date (አዲስ የማብቂያ ቀን) *</label>
+      <input type="date" id="freezeNewExpiryDate">
+      <label class="field-label">📝 Reason / Note (ምክንያት)</label>
+      <input type="text" id="freezeReasonNote" placeholder="e.g. Illness / Travel / Schedule adjustment">
+      <button class="btn btn-primary" onclick="window.saveGymMemberFreeze()" style="margin-top:14px;">💾 Save Expiry Date</button>
+    </div>
+  </div>
+</div>
+
+<!-- Trainer Modal -->
 <div class="modal-overlay" id="${TRAINER_MODAL_ID}">
   <div class="modal-content">
     <div class="modal-header">
@@ -140,10 +206,6 @@ const GYM_MODALS_HTML = `
       <button class="modal-close" onclick="window.closeGymTrainerModal()">×</button>
     </div>
     <div class="modal-body">
-      <div id="gymTrainerBranchSection" style="display:none;">
-        <label class="field-label" style="margin-top:0;">🏢 Branch *</label>
-        <select id="gymTrainerBranch"></select>
-      </div>
       <label class="field-label" style="margin-top:0;">👤 Trainer Name *</label>
       <input type="text" id="gymTrainerName" placeholder="e.g. Samuel / Sara">
       <label class="field-label">📞 Phone</label>
@@ -165,6 +227,7 @@ const GYM_MODALS_HTML = `
   </div>
 </div>
 
+<!-- Trainer Profile Modal -->
 <div class="modal-overlay" id="${TRAINER_PROFILE_MODAL_ID}">
   <div class="modal-content">
     <div class="modal-header">
@@ -195,11 +258,15 @@ export const GymModule = {
   panels: [
     { id: 'panelMobileHome', html: `
       <div class="mobile-summary-card">
-        <div style="font-size: 13px; font-weight: 700; margin-bottom: 16px; opacity: 0.9;">📅 Today's Gym Summary</div>
-        <div class="mobile-summary-row">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:16px;">
+          <div style="font-size: 13px; font-weight: 700; opacity: 0.9;">📅 Today's Gym Summary <span id="gymActiveBranchBadge" style="font-size:11px; opacity:0.85;"></span></div>
+          <button onclick="window.openGymDrawer()" style="background:rgba(255,255,255,0.16); color:#fff; border:1px solid rgba(255,255,255,0.25); border-radius:8px; padding:4px 10px; font-size:12px; font-weight:700; cursor:pointer;">☰ Branch / Menu</button>
+        </div>
+        <div class="mobile-summary-row" style="grid-template-columns: repeat(4, 1fr);">
           <div class="mobile-summary-item"><div class="lbl">Revenue</div><div class="val green" id="mobTodaySales">0.00</div></div>
           <div class="mobile-summary-item"><div class="lbl">Expenses</div><div class="val red" id="mobTodayExpenses">0.00</div></div>
           <div class="mobile-summary-item"><div class="lbl">Active</div><div class="val blue" id="mobActiveMembers">0</div></div>
+          <div class="mobile-summary-item"><div class="lbl">Check-ins</div><div class="val" id="mobTodayCheckIns">0</div></div>
         </div>
       </div>
       <h3 style="font-size: 16px; font-weight: 800; color: var(--text-main); margin-bottom: 16px;">⚡ Quick Actions</h3>
@@ -220,7 +287,6 @@ export const GymModule = {
         </div>
         <div class="filter-bar">
           <input type="text" id="searchGymMember" placeholder="🔍 Search member name, phone, plan..." oninput="window.gymMemberSearch()">
-          <select id="gymMemberBranchFilter" onchange="window.gymMemberSearch()" style="display:none; width:auto;"><option value="all">📊 All Branches</option></select>
         </div>
         <div class="date-filter-chips" id="gymMemberStatusChips">
           <button class="date-chip active" onclick="window.setMemberStatusFilter('all', this)">All</button>
@@ -255,7 +321,6 @@ export const GymModule = {
         <div class="filter-bar">
           <input type="text" id="searchGymTrainer" placeholder="🔍 Search trainer name or specialty..." oninput="window.gymTrainerSearch()">
           <input type="month" id="gymTrainerMonthFilter" onchange="window.renderGymTrainers()" style="width:auto;">
-          <select id="gymTrainerBranchFilter" onchange="window.gymTrainerSearch()" style="display:none; width:auto;"><option value="all">📊 All Branches</option></select>
         </div>
         <div id="gymTrainerListContainer"></div>
         <div class="pagination-controls" id="gymTrainerPagination"></div>
@@ -266,7 +331,6 @@ export const GymModule = {
         <div class="card-title"><span>📜 Membership & Gym Revenue Log</span></div>
         <div class="filter-bar">
           <input type="text" id="searchGymSale" placeholder="🔍 Search member, plan, trainer..." oninput="window.gymSaleSearch()">
-          <select id="gymSaleBranchFilter" onchange="window.gymSaleSearch()" style="display:none; width:auto;"><option value="all">📊 All Branches</option></select>
         </div>
         <div class="date-filter-chips" id="gymSaleDateChips">
           <button class="date-chip active" onclick="window.setGymSaleDateFilter('recent', this)">Recent</button>
@@ -284,7 +348,6 @@ export const GymModule = {
         <div class="card-title"><span>💸 Expenses</span></div>
         <div style="background:var(--bg); padding:16px; border-radius:8px; margin-bottom:20px; border:1px solid var(--border);">
           <h4 style="font-size:14px; font-weight:700; margin-bottom:12px;">➕ Add Expense</h4>
-          <div id="expBranchSection" style="display:none; margin-bottom:12px;"><label class="field-label" style="margin-top:0;">🏢 Branch *</label><select id="expBranch"></select></div>
           <label class="field-label" style="margin-top:0;">📁 Category *</label>
           <input list="gymExpenseCategoryList" id="expCategory" placeholder="e.g. 🏠 Rent, 🏋️ Equipment Maintenance, 👥 Trainer Salary">
           <datalist id="gymExpenseCategoryList"><option value="🏠 Rent"><option value="⚡ Electricity"><option value="💧 Water"><option value="🏋️ Equipment Maintenance"><option value="👥 Trainer Salary / Commission"><option value="🧹 Cleaning & Supplies"></datalist>
@@ -320,7 +383,6 @@ export const GymModule = {
         </div>
         <div id="reportHeader" style="text-align:center; font-size:13px; font-weight:700; color:var(--text-muted); margin-bottom:8px;">Daily</div>
         <div id="reportDateContainer" style="margin-bottom:16px;"><input type="date" id="reportDate" oninput="window.renderReports()"><input type="month" id="reportMonth" oninput="window.renderReports()" style="display:none;"><input type="number" id="reportYear" placeholder="2026" min="2000" max="2100" oninput="if(this.value.length >= 4) window.renderReports()" style="display:none;"></div>
-        <div id="reportBranchSection" style="display:none; margin-bottom:16px;"><label class="field-label" style="margin-top:0;">🏢 Branch Filter</label><select id="reportBranch" onchange="window.renderReports()"><option value="all">📊 All Branches</option></select></div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
           <div class="summary-box green" style="margin-bottom:0;"><div class="label">Revenue</div><div class="value" id="repRevenue" style="font-size:20px;">0.00</div></div>
           <div class="summary-box red" style="margin-bottom:0;"><div class="label">Expenses</div><div class="value" id="repExpenses" style="font-size:20px;">0.00</div></div>
@@ -368,12 +430,29 @@ export const GymModule = {
         !document.getElementById(PLAN_MODAL_ID) ||
         !document.getElementById(MEMBER_MODAL_ID) ||
         !document.getElementById(MEMBER_PAY_MODAL_ID) ||
+        !document.getElementById(MEMBER_FREEZE_MODAL_ID) ||
         !document.getElementById(TRAINER_MODAL_ID) ||
-        !document.getElementById(TRAINER_PROFILE_MODAL_ID)
+        !document.getElementById(TRAINER_PROFILE_MODAL_ID) ||
+        !document.getElementById(GYM_DRAWER_ID)
       ) {
         modalHost.insertAdjacentHTML('beforeend', GYM_MODALS_HTML);
       }
     }
+
+    // ነባር የላይኛው 3 ሰረዝ (☰) ቁልፍ ካለ ከ Drawer ጋር ማያያዝ
+    const headerMenuBtn = document.querySelector('.hamburger-btn, .menu-btn, [data-menu-toggle], #menuToggleBtn');
+    if (headerMenuBtn && !headerMenuBtn.dataset.gymDrawerBound) {
+      headerMenuBtn.dataset.gymDrawerBound = '1';
+      headerMenuBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openGymDrawer();
+      });
+    }
+
+    window.openGymDrawer = openGymDrawer;
+    window.closeGymDrawer = closeGymDrawer;
+    window.onDrawerBranchChange = onDrawerBranchChange;
 
     window.openGymPlanModal = openGymPlanModal;
     window.closeGymPlanModal = closeGymPlanModal;
@@ -386,6 +465,11 @@ export const GymModule = {
     window.openGymMemberPayModal = openGymMemberPayModal;
     window.closeGymMemberPayModal = closeGymMemberPayModal;
     window.submitGymMemberBalancePay = submitGymMemberBalancePay;
+    window.openGymMemberFreezeModal = openGymMemberFreezeModal;
+    window.closeGymMemberFreezeModal = closeGymMemberFreezeModal;
+    window.onFreezeDaysInput = onFreezeDaysInput;
+    window.applyFreezeDays = applyFreezeDays;
+    window.saveGymMemberFreeze = saveGymMemberFreeze;
     window.onGymMemberPlanChange = onGymMemberPlanChange;
     window.updateMemberExpiryPreview = updateMemberExpiryPreview;
     window.updateMemberUnpaidPreview = updateMemberUnpaidPreview;
@@ -464,20 +548,27 @@ export const GymModule = {
     document.getElementById(PLAN_MODAL_ID)?.remove();
     document.getElementById(MEMBER_MODAL_ID)?.remove();
     document.getElementById(MEMBER_PAY_MODAL_ID)?.remove();
+    document.getElementById(MEMBER_FREEZE_MODAL_ID)?.remove();
     document.getElementById(TRAINER_MODAL_ID)?.remove();
     document.getElementById(TRAINER_PROFILE_MODAL_ID)?.remove();
+    document.getElementById(GYM_DRAWER_ID)?.remove();
 
     allBranches = []; allPlans = []; allMembers = []; allSales = []; allExpenses = []; allTrainers = [];
-    editingPlanId = null; editingMemberId = null; payingMemberId = null; editingTrainerId = null; currentTrainerId = null;
+    selectedBranch = 'all';
+    editingPlanId = null; editingMemberId = null; payingMemberId = null; freezingMemberId = null;
+    editingTrainerId = null; currentTrainerId = null;
     plansPage = 1; membersPage = 1; trainersPage = 1; salesPage = 1; expensesPage = 1;
     memberStatusFilter = 'all'; saleDateFilter = 'recent'; expenseDateFilter = 'recent'; reportType = 'daily';
 
     const fnNames = [
+      'openGymDrawer', 'closeGymDrawer', 'onDrawerBranchChange',
       'openGymPlanModal', 'closeGymPlanModal', 'saveGymPlan', 'deleteGymPlan', 'renderGymPlans',
       'openGymMemberModal', 'closeGymMemberModal', 'openGymMemberPayModal', 'closeGymMemberPayModal',
-      'submitGymMemberBalancePay', 'onGymMemberPlanChange', 'updateMemberExpiryPreview',
-      'updateMemberUnpaidPreview', 'saveGymMember', 'deleteGymMember', 'checkInGymMember',
-      'renewGymMember', 'setMemberStatusFilter', 'renderGymMembers',
+      'submitGymMemberBalancePay', 'openGymMemberFreezeModal', 'closeGymMemberFreezeModal',
+      'onFreezeDaysInput', 'applyFreezeDays', 'saveGymMemberFreeze',
+      'onGymMemberPlanChange', 'updateMemberExpiryPreview', 'updateMemberUnpaidPreview',
+      'saveGymMember', 'deleteGymMember', 'checkInGymMember', 'renewGymMember',
+      'setMemberStatusFilter', 'renderGymMembers',
       'openGymTrainerModal', 'closeGymTrainerModal', 'saveGymTrainer', 'deleteGymTrainer',
       'renderGymTrainers', 'showGymTrainerProfile', 'closeGymTrainerProfile',
       'changeGymTrainerMonth', 'payGymTrainerBalance', 'setGymSaleDateFilter', 'renderGymSales',
@@ -499,7 +590,7 @@ async function loadAllData(appState) {
   unsubBranches = onSnapshot(query(collection(db, 'branches'), where('tenantId', '==', tenantId)), snap => {
     allBranches = []; snap.forEach(d => allBranches.push({ id: d.id, ...d.data() }));
     renderBranchSettings();
-    updateBranchDropdowns();
+    syncDrawerBranchUI();
   });
   unsubPlans = onSnapshot(query(collection(db, 'products'), where('tenantId', '==', tenantId)), snap => {
     allPlans = []; snap.forEach(d => allPlans.push({ id: d.id, ...d.data() }));
@@ -541,12 +632,80 @@ async function loadAllData(appState) {
 }
 
 // ═══════════════════════════════════════════
-// 🧠 HELPERS & BRANCHES
+// 🧠 HELPERS & 3-LINE (☰) BRANCH SELECTION
 // ═══════════════════════════════════════════
+function getActiveBranchName() {
+  if (state.plan !== 'pro' || allBranches.length === 0) return 'Main';
+  return selectedBranch === 'all' ? (allBranches[0]?.name || 'Main') : selectedBranch;
+}
+
+function matchesBranchFilter(itemBranch) {
+  if (state.plan !== 'pro' || selectedBranch === 'all') return true;
+  return (itemBranch || 'Main') === selectedBranch;
+}
+
+function syncDrawerBranchUI() {
+  const hasBranches = state.plan === 'pro' && allBranches.length > 0;
+  const section = document.getElementById('gymDrawerBranchSection');
+  const select = document.getElementById('gymDrawerBranchSelect');
+  const hint = document.getElementById('gymDrawerBranchHint');
+  const badge = document.getElementById('gymActiveBranchBadge');
+
+  if (section) section.style.display = hasBranches ? 'block' : 'none';
+  if (select && hasBranches) {
+    if (selectedBranch !== 'all' && !allBranches.some(b => b.name === selectedBranch)) {
+      selectedBranch = 'all';
+    }
+    select.innerHTML = `<option value="all">📊 All Branches</option>` +
+      allBranches.map(b => `<option value="${esc(b.name)}">${esc(b.name)}</option>`).join('');
+    select.value = selectedBranch;
+  }
+  if (hint) {
+    hint.textContent = selectedBranch === 'all'
+      ? `ሁሉም ቅርንጫፎች እየታዩ ነው። አዲስ ሲመዘገብ "${getActiveBranchName()}" ይያዛል።`
+      : `አሁን የተመረጠው ቅርንጫፍ: "${selectedBranch}"`;
+  }
+  if (badge) {
+    badge.textContent = hasBranches
+      ? `• ${selectedBranch === 'all' ? 'All Branches' : selectedBranch}`
+      : '';
+  }
+}
+
+function openGymDrawer() {
+  syncDrawerBranchUI();
+  document.getElementById(GYM_DRAWER_ID)?.classList.add('open');
+}
+
+function closeGymDrawer() {
+  document.getElementById(GYM_DRAWER_ID)?.classList.remove('open');
+}
+
+function onDrawerBranchChange(val) {
+  selectedBranch = val || 'all';
+  membersPage = 1; trainersPage = 1; salesPage = 1; expensesPage = 1;
+  syncDrawerBranchUI();
+  renderGymMembers();
+  renderGymTrainers();
+  renderGymSales();
+  renderExpenses();
+  renderReports();
+  updateMobileHome();
+  if (currentTrainerId) showGymTrainerProfile(currentTrainerId);
+  showToast(`🏢 Branch: ${selectedBranch === 'all' ? 'All Branches' : selectedBranch}`);
+}
+
 function addDaysToDateStr(dateStr, days) {
   const base = dateStr ? new Date(dateStr + 'T00:00:00') : new Date();
   const d = Math.max(1, parseInt(days, 10) || 1);
   base.setDate(base.getDate() + (d - 1));
+  return base.toISOString().split('T')[0];
+}
+
+function addRawDaysToDateStr(dateStr, days) {
+  const base = dateStr ? new Date(dateStr + 'T00:00:00') : new Date();
+  const d = parseInt(days, 10) || 0;
+  base.setDate(base.getDate() + d);
   return base.toISOString().split('T')[0];
 }
 
@@ -566,12 +725,15 @@ function getMemberStatus(member) {
 
 function updateMobileHome() {
   const today = todayStr();
-  const todaySales = allSales.filter(s => s.date === today).reduce((s, o) => s + (o.paidAmount || 0), 0);
-  const todayExpenses = allExpenses.filter(e => e.date === today).reduce((s, e) => s + (e.amount || 0), 0);
-  const activeCount = allMembers.filter(m => getMemberStatus(m).key !== 'expired').length;
+  const todaySales = allSales.filter(s => s.date === today && matchesBranchFilter(s.branch)).reduce((s, o) => s + (o.paidAmount || 0), 0);
+  const todayExpenses = allExpenses.filter(e => e.date === today && matchesBranchFilter(e.branch)).reduce((s, e) => s + (e.amount || 0), 0);
+  const activeCount = allMembers.filter(m => matchesBranchFilter(m.branch) && getMemberStatus(m).key !== 'expired').length;
+  const todayCheckIns = allMembers.filter(m => matchesBranchFilter(m.branch) && m.lastCheckIn === today).length;
+
   const el1 = document.getElementById('mobTodaySales'); if (el1) el1.textContent = money(todaySales);
   const el2 = document.getElementById('mobTodayExpenses'); if (el2) el2.textContent = money(todayExpenses);
   const el3 = document.getElementById('mobActiveMembers'); if (el3) el3.textContent = String(activeCount);
+  const el4 = document.getElementById('mobTodayCheckIns'); if (el4) el4.textContent = String(todayCheckIns);
 }
 
 function renderBranchSettings() {
@@ -590,23 +752,6 @@ function renderBranchSettings() {
   `).join('');
 }
 
-function updateBranchDropdowns() {
-  const hasBranches = state.plan === 'pro' && allBranches.length > 0;
-  const options = allBranches.map(b => `<option value="${esc(b.name)}">${esc(b.name)}</option>`).join('');
-  const sections = ['gymPlanBranchSection', 'gymMemberBranchSection', 'gymTrainerBranchSection', 'expBranchSection', 'reportBranchSection', 'gymMemberBranchFilter', 'gymTrainerBranchFilter', 'gymSaleBranchFilter'];
-  sections.forEach(id => { const el = document.getElementById(id); if (el) el.style.display = hasBranches ? 'block' : 'none'; });
-  const selects = ['gymPlanBranch', 'gymMemberBranch', 'gymTrainerBranch', 'expBranch', 'reportBranch', 'gymMemberBranchFilter', 'gymTrainerBranchFilter', 'gymSaleBranchFilter'];
-  selects.forEach(id => {
-    const el = document.getElementById(id);
-    if (el && hasBranches) {
-      const currentVal = el.value;
-      const isAllOption = ['reportBranch', 'gymMemberBranchFilter', 'gymTrainerBranchFilter', 'gymSaleBranchFilter'].includes(id);
-      el.innerHTML = (isAllOption ? '<option value="all">📊 All Branches</option>' : '') + options;
-      if (currentVal) el.value = currentVal;
-    }
-  });
-}
-
 async function addBranch() {
   if (state.plan !== 'pro') return showToast('Pro plan ብቻ!', 'error');
   const name = document.getElementById('newBranchName').value.trim();
@@ -622,7 +767,11 @@ async function addBranch() {
 async function deleteBranch(id, name) {
   if (name === 'Main') return showToast('Main ማጥፋት አይቻልም', 'error');
   if (!confirm(`"${name}" ቅርንጫፍን ማጥፋት?`)) return;
-  try { await deleteDoc(doc(db, 'branches', id)); showToast('✅ ተጠፍቷል'); } catch (e) { showToast('❌ ስህተት', 'error'); }
+  try {
+    if (selectedBranch === name) selectedBranch = 'all';
+    await deleteDoc(doc(db, 'branches', id));
+    showToast('✅ ተጠፍቷል');
+  } catch (e) { showToast('❌ ስህተት', 'error'); }
 }
 
 // ═══════════════════════════════════════════
@@ -637,9 +786,6 @@ function openGymPlanModal(id = null) {
     document.getElementById('gymPlanName').value = p.name || '';
     document.getElementById('gymPlanDays').value = p.days || 30;
     document.getElementById('gymPlanPrice').value = p.price || '';
-    if (state.plan === 'pro' && p.branch && document.getElementById('gymPlanBranch')) {
-      document.getElementById('gymPlanBranch').value = p.branch;
-    }
     document.getElementById('saveGymPlanBtn').textContent = '💾 Update Plan';
   } else {
     document.getElementById('gymPlanModalTitle').textContent = '➕ Add Membership Plan';
@@ -660,7 +806,7 @@ async function saveGymPlan() {
   const name = document.getElementById('gymPlanName').value.trim();
   const days = parseInt(document.getElementById('gymPlanDays').value, 10);
   const price = parseFloat(document.getElementById('gymPlanPrice').value);
-  const branch = state.plan === 'pro' ? (document.getElementById('gymPlanBranch')?.value || 'Main') : 'Main';
+  const branch = getActiveBranchName();
 
   if (!name) return showToast('የፓኬጅ ስም ያስፈልጋል', 'error');
   if (isNaN(days) || days < 1) return showToast('የቀን ብዛት ከ 1 በላይ መሆን አለበት', 'error');
@@ -718,7 +864,7 @@ function renderGymPlans() {
 }
 
 // ═══════════════════════════════════════════
-// 👥 2 & 3. MEMBERS, EXPIRY, RENEW, PAY UNPAID & CHECK-IN
+// 👥 MEMBERS, EXPIRY, FREEZE, RENEW, PAY UNPAID & CHECK-IN
 // ═══════════════════════════════════════════
 function populateMemberDropdowns() {
   const planSel = document.getElementById('gymMemberPlan');
@@ -741,6 +887,8 @@ function openGymMemberModal(id = null) {
   editingMemberId = id;
   populateMemberDropdowns();
   const today = todayStr();
+  const histSec = document.getElementById('gymMemberHistorySection');
+  const histList = document.getElementById('gymMemberHistoryList');
 
   if (id) {
     const m = allMembers.find(x => x.id === id);
@@ -754,11 +902,25 @@ function openGymMemberModal(id = null) {
     document.getElementById('gymMemberExpiryDate').value = m.expiryDate || today;
     document.getElementById('gymMemberPrice').value = m.planPrice ?? 0;
     document.getElementById('gymMemberPaid').value = m.paidAmount ?? '';
+    document.getElementById('gymMemberPaymentDate').value = m.lastPaymentDate || m.startDate || today;
     document.getElementById('gymMemberPaymentType').value = m.paymentType || 'cash';
-    if (state.plan === 'pro' && m.branch && document.getElementById('gymMemberBranch')) {
-      document.getElementById('gymMemberBranch').value = m.branch;
-    }
     document.getElementById('saveGymMemberBtn').textContent = '💾 Update Member';
+
+    if (histSec && histList) {
+      histSec.style.display = 'block';
+      const logs = Array.isArray(m.paymentHistory) ? [...m.paymentHistory].reverse() : [];
+      histList.innerHTML = logs.length === 0
+        ? '<div style="font-size:12px; color:var(--text-muted);">የተመዘገበ የክፍያ ታሪክ የለም</div>'
+        : logs.map(h => `
+          <div style="padding:8px 10px; background:var(--bg); border:1px solid var(--border); border-radius:8px; margin-bottom:6px; font-size:12px;">
+            <div style="display:flex; justify-content:space-between; font-weight:700;">
+              <span>📅 ${esc(h.date || '-')} • ${esc(h.type || 'Payment')}</span>
+              <span style="color:var(--success);">+${money(h.amount || 0)} ETB</span>
+            </div>
+            ${h.note ? `<div style="color:var(--text-muted); margin-top:2px;">${esc(h.note)}</div>` : ''}
+          </div>
+        `).join('');
+    }
   } else {
     document.getElementById('gymMemberModalTitle').textContent = '➕ Register Member';
     document.getElementById('gymMemberName').value = '';
@@ -770,8 +932,10 @@ function openGymMemberModal(id = null) {
     document.getElementById('gymMemberExpiryDate').value = firstPlan ? addDaysToDateStr(today, firstPlan.days) : today;
     document.getElementById('gymMemberPrice').value = firstPlan ? (firstPlan.price || 0) : '';
     document.getElementById('gymMemberPaid').value = '';
+    document.getElementById('gymMemberPaymentDate').value = today;
     document.getElementById('gymMemberPaymentType').value = 'cash';
     document.getElementById('saveGymMemberBtn').textContent = '💾 Save Member';
+    if (histSec) histSec.style.display = 'none';
   }
   updateMemberUnpaidPreview();
   document.getElementById(MEMBER_MODAL_ID)?.classList.add('open');
@@ -818,15 +982,22 @@ async function submitGymMemberBalancePay() {
 
   const newPaid = Math.round(((Number(m.paidAmount) || 0) + payAmt) * 100) / 100;
   const newUnpaid = Math.max(0, Math.round((unpaid - payAmt) * 100) / 100);
+  const branchName = m.branch || getActiveBranchName();
 
   try {
-    // 1. የአባሉን ቀሪ ሂሳብ ማዘመን
     await updateDoc(doc(db, 'customers', m.id), {
       paidAmount: newPaid,
-      unpaidAmount: newUnpaid
+      unpaidAmount: newUnpaid,
+      lastPaymentDate: payDate,
+      paymentHistory: arrayUnion({
+        date: payDate,
+        amount: payAmt,
+        type: 'Balance Pay',
+        method,
+        note: `${m.planName || 'Membership'} ቀሪ ክፍያ`
+      })
     });
 
-    // 2. የተከፈለውን ገቢ በ Revenue / Sales ውስጥ መመዝገብ (ያለፈው ሽያጭ total ሳይደገም paidAmount ብቻ እንዲጨምር)
     const trainerObj = allTrainers.find(t => t.id === m.trainerId || t.name === m.trainerName);
     await addDoc(collection(db, 'sales'), {
       tenantId: state.tenantId,
@@ -860,7 +1031,7 @@ async function submitGymMemberBalancePay() {
       unpaidAmount: 0,
       totalCommission: 0,
       paymentType: method,
-      branch: m.branch || 'Main',
+      branch: branchName,
       status: 'completed',
       isBalancePayment: true,
       createdAt: serverTimestamp()
@@ -868,6 +1039,66 @@ async function submitGymMemberBalancePay() {
 
     showToast(`✅ ${money(payAmt)} ETB ክፍያ ተመዝግቧል! ቀሪ: ${money(newUnpaid)} ETB`);
     closeGymMemberPayModal();
+  } catch (e) {
+    showToast('❌ ስህተት: ' + e.message, 'error');
+  }
+}
+
+// ❄️ Freeze / Expiry Edit Modal Functions
+function openGymMemberFreezeModal(memberId) {
+  const m = allMembers.find(x => x.id === memberId);
+  if (!m) return;
+  freezingMemberId = memberId;
+  document.getElementById('freezeModalMemberName').textContent = `👤 ${m.name}`;
+  document.getElementById('freezeModalCurrentExpiry').textContent = `🎟️ ${m.planName || 'Plan'} • የአሁኑ ማብቂያ: ${m.expiryDate || '-'}`;
+  document.getElementById('freezeAddDays').value = '';
+  document.getElementById('freezeNewExpiryDate').value = m.expiryDate || todayStr();
+  document.getElementById('freezeReasonNote').value = '';
+  document.getElementById(MEMBER_FREEZE_MODAL_ID)?.classList.add('open');
+}
+
+function closeGymMemberFreezeModal() {
+  document.getElementById(MEMBER_FREEZE_MODAL_ID)?.classList.remove('open');
+  freezingMemberId = null;
+}
+
+function onFreezeDaysInput() {
+  const days = parseInt(document.getElementById('freezeAddDays')?.value, 10);
+  const m = allMembers.find(x => x.id === freezingMemberId);
+  if (m && !isNaN(days) && days !== 0) {
+    const base = m.expiryDate || todayStr();
+    document.getElementById('freezeNewExpiryDate').value = addRawDaysToDateStr(base, days);
+  }
+}
+
+function applyFreezeDays() {
+  onFreezeDaysInput();
+}
+
+async function saveGymMemberFreeze() {
+  if (!freezingMemberId) return;
+  const m = allMembers.find(x => x.id === freezingMemberId);
+  if (!m) return;
+  const newExp = document.getElementById('freezeNewExpiryDate').value;
+  const daysAdded = parseInt(document.getElementById('freezeAddDays').value, 10) || 0;
+  const note = document.getElementById('freezeReasonNote').value.trim();
+
+  if (!newExp) return showToast('አዲስ የማብቂያ ቀን ያስፈልጋል', 'error');
+
+  try {
+    await updateDoc(doc(db, 'customers', m.id), {
+      expiryDate: newExp,
+      frozenDaysTotal: (Number(m.frozenDaysTotal) || 0) + Math.max(0, daysAdded),
+      paymentHistory: arrayUnion({
+        date: todayStr(),
+        amount: 0,
+        type: 'Freeze / Expiry Edit',
+        method: '-',
+        note: `${daysAdded > 0 ? `+${daysAdded}d -> ` : ''}New Expiry: ${newExp}${note ? ` (${note})` : ''}`
+      })
+    });
+    showToast(`✅ የማብቂያ ቀን ወደ ${newExp} ተቀይሯል`);
+    closeGymMemberFreezeModal();
   } catch (e) {
     showToast('❌ ስህተት: ' + e.message, 'error');
   }
@@ -953,8 +1184,8 @@ async function saveGymMember() {
   const planPrice = parseFloat(document.getElementById('gymMemberPrice').value) || 0;
   const paidRaw = document.getElementById('gymMemberPaid').value;
   const paidAmount = (paidRaw === '' || paidRaw === null) ? planPrice : (parseFloat(paidRaw) || 0);
+  const paymentDate = document.getElementById('gymMemberPaymentDate').value || todayStr();
   const paymentType = document.getElementById('gymMemberPaymentType').value;
-  const branch = state.plan === 'pro' ? (document.getElementById('gymMemberBranch')?.value || 'Main') : 'Main';
 
   if (!name) return showToast('የአባሉ ስም ያስፈልጋል', 'error');
   if (!startDate || !expiryDate) return showToast('የመጀመሪያና የማብቂያ ቀን ያስፈልጋል', 'error');
@@ -963,36 +1194,65 @@ async function saveGymMember() {
   const planObj = allPlans.find(p => p.id === planId);
   const trainerObj = allTrainers.find(t => t.id === trainerId);
   const planName = planObj ? planObj.name : 'Membership';
+  const unpaidAmount = Math.max(0, planPrice - paidAmount);
 
   try {
-    const memberPayload = {
-      tenantId: state.tenantId,
-      name,
-      phone,
-      planId: planObj ? planObj.id : '',
-      planName,
-      planDays: planObj ? (planObj.days || 30) : 30,
-      trainerId: trainerObj ? trainerObj.id : '',
-      trainerName: trainerObj ? trainerObj.name : '',
-      startDate,
-      expiryDate,
-      planPrice,
-      paidAmount,
-      unpaidAmount: Math.max(0, planPrice - paidAmount),
-      paymentType,
-      branch
-    };
-
     if (editingMemberId) {
+      const existing = allMembers.find(x => x.id === editingMemberId);
+      const memberPayload = {
+        tenantId: state.tenantId,
+        name,
+        phone,
+        planId: planObj ? planObj.id : '',
+        planName,
+        planDays: planObj ? (planObj.days || 30) : (existing?.planDays || 30),
+        trainerId: trainerObj ? trainerObj.id : '',
+        trainerName: trainerObj ? trainerObj.name : '',
+        startDate,
+        expiryDate,
+        planPrice,
+        paidAmount,
+        unpaidAmount,
+        lastPaymentDate: paymentDate,
+        paymentType,
+        branch: existing?.branch || getActiveBranchName()
+      };
       await updateDoc(doc(db, 'customers', editingMemberId), memberPayload);
       showToast('✅ የአባል መረጃ ተሻሽሏል');
     } else {
-      const docRef = await addDoc(collection(db, 'customers'), {
-        ...memberPayload,
+      const branch = getActiveBranchName();
+      const initialHistory = paidAmount > 0 ? [{
+        date: paymentDate,
+        amount: paidAmount,
+        type: 'New Registration',
+        method: paymentType,
+        note: `${planName} (Start: ${startDate}, Exp: ${expiryDate})`
+      }] : [];
+
+      const memberPayload = {
+        tenantId: state.tenantId,
+        name,
+        phone,
+        planId: planObj ? planObj.id : '',
+        planName,
+        planDays: planObj ? (planObj.days || 30) : 30,
+        trainerId: trainerObj ? trainerObj.id : '',
+        trainerName: trainerObj ? trainerObj.name : '',
+        startDate,
+        expiryDate,
+        planPrice,
+        paidAmount,
+        unpaidAmount,
+        lastPaymentDate: paymentDate,
+        paymentType,
+        branch,
+        paymentHistory: initialHistory,
         checkInCount: 0,
         lastCheckIn: '',
         createdAt: serverTimestamp()
-      });
+      };
+
+      const docRef = await addDoc(collection(db, 'customers'), memberPayload);
       if (planPrice > 0) {
         await recordGymRevenueSale({
           memberId: docRef.id,
@@ -1005,7 +1265,7 @@ async function saveGymMember() {
           paidAmount,
           paymentType,
           branch,
-          dateStr: startDate,
+          dateStr: paymentDate,
           note: 'New Member'
         });
       }
@@ -1022,24 +1282,41 @@ async function renewGymMember(memberId) {
   const days = plan ? (plan.days || 30) : (m.planDays || 30);
   const price = plan ? (plan.price || m.planPrice || 0) : (m.planPrice || 0);
   const planName = plan ? plan.name : (m.planName || 'Membership');
+  const prevUnpaid = Math.max(0, Number(m.unpaidAmount) || 0);
 
   const curStatus = getMemberStatus(m);
-  const baseStart = curStatus.key === 'expired' ? todayStr() : addDaysToDateStr(m.expiryDate, 1);
+  const baseStart = curStatus.key === 'expired' ? todayStr() : addRawDaysToDateStr(m.expiryDate, 1);
   const newExpiry = addDaysToDateStr(baseStart, days);
 
-  if (!confirm(`"${m.name}"ን ለ ${days} ቀናት (${money(price)} ETB) ማደስ?\nአዲስ ማብቂያ: ${newExpiry}`)) return;
+  const unpaidWarning = prevUnpaid > 0.01
+    ? `\n⚠️ ማሳሰቢያ: ቀድሞ ያልተከፈለ ${money(prevUnpaid)} ETB ቀሪ ዕዳ አለበት (አብሮ ይቀጥላል)።`
+    : '';
+
+  if (!confirm(`"${m.name}"ን ለ ${days} ቀናት (${money(price)} ETB) ማደስ?\nአዲስ ማብቂያ: ${newExpiry}${unpaidWarning}`)) return;
 
   try {
     const trainerObj = allTrainers.find(t => t.id === m.trainerId || t.name === m.trainerName);
+    const branchName = m.branch || getActiveBranchName();
+    const renewDate = todayStr();
+
     await updateDoc(doc(db, 'customers', memberId), {
       planName,
       planDays: days,
       startDate: baseStart,
       expiryDate: newExpiry,
       planPrice: price,
-      paidAmount: price,
-      unpaidAmount: 0
+      paidAmount: Math.round(((Number(m.paidAmount) || 0) + price) * 100) / 100,
+      unpaidAmount: prevUnpaid,
+      lastPaymentDate: renewDate,
+      paymentHistory: arrayUnion({
+        date: renewDate,
+        amount: price,
+        type: 'Renewal',
+        method: m.paymentType || 'cash',
+        note: `${planName} (${days}d) -> Exp: ${newExpiry}`
+      })
     });
+
     if (price > 0) {
       await recordGymRevenueSale({
         memberId: m.id,
@@ -1051,8 +1328,8 @@ async function renewGymMember(memberId) {
         amount: price,
         paidAmount: price,
         paymentType: m.paymentType || 'cash',
-        branch: m.branch || 'Main',
-        dateStr: todayStr(),
+        branch: branchName,
+        dateStr: renewDate,
         note: 'Renewal'
       });
     }
@@ -1095,10 +1372,8 @@ function renderGymMembers() {
   const el = document.getElementById('gymMemberListContainer');
   if (!el) return;
   const search = (document.getElementById('searchGymMember')?.value || '').toLowerCase();
-  const branchFilter = state.plan === 'pro' ? (document.getElementById('gymMemberBranchFilter')?.value || 'all') : 'all';
 
-  let list = [...allMembers];
-  if (branchFilter !== 'all') list = list.filter(m => (m.branch || 'Main') === branchFilter);
+  let list = allMembers.filter(m => matchesBranchFilter(m.branch));
   if (memberStatusFilter === 'unpaid') {
     list = list.filter(m => (Number(m.unpaidAmount) || 0) > 0.01);
   } else if (memberStatusFilter !== 'all') {
@@ -1143,10 +1418,11 @@ function renderGymMembers() {
             <div style="display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end;">
               <button onclick="window.checkInGymMember('${m.id}')" style="background:rgba(16,185,129,0.14); color:var(--success); border:none; border-radius:6px; padding:5px 9px; font-size:11.5px; font-weight:700; cursor:pointer;">✅ Check-in</button>
               <button onclick="window.renewGymMember('${m.id}')" style="background:rgba(59,130,246,0.14); color:var(--info); border:none; border-radius:6px; padding:5px 9px; font-size:11.5px; font-weight:700; cursor:pointer;">🔄 Renew</button>
+              <button onclick="window.openGymMemberFreezeModal('${m.id}')" style="background:rgba(139,92,246,0.14); color:#8b5cf6; border:none; border-radius:6px; padding:5px 8px; font-size:11.5px; font-weight:700; cursor:pointer;">❄️ Freeze</button>
             </div>
             <div style="display:flex; gap:5px; align-items:center;">
               ${unpaid > 0.01 ? `<button onclick="window.openGymMemberPayModal('${m.id}')" style="background:rgba(245,158,11,0.18); color:var(--warning); border:none; border-radius:6px; padding:4px 9px; font-size:11.5px; font-weight:800; cursor:pointer;">💵 Pay</button>` : ''}
-              <button onclick="window.openGymMemberModal('${m.id}')" style="background:rgba(148,163,184,0.15); color:var(--text-main); border:none; border-radius:6px; padding:4px 8px; font-size:11px; cursor:pointer;">✏️</button>
+              <button onclick="window.openGymMemberModal('${m.id}')" style="background:rgba(148,163,184,0.15); color:var(--text-main); border:none; border-radius:6px; padding:4px 8px; font-size:11px; cursor:pointer;">✏️ / 📜</button>
               <button onclick="window.deleteGymMember('${m.id}', '${escJs(m.name)}')" style="background:rgba(239,68,68,0.12); color:var(--danger); border:none; border-radius:6px; padding:4px 8px; font-size:11px; cursor:pointer;">🗑️</button>
             </div>
           </div>
@@ -1159,7 +1435,7 @@ function renderGymMembers() {
 }
 
 // ═══════════════════════════════════════════
-// 🏋️ 4. TRAINERS SALARY, COMMISSION & PAYOUT
+// 🏋️ TRAINERS SALARY, COMMISSION & PAYOUT
 // ═══════════════════════════════════════════
 function openGymTrainerModal(id = null) {
   editingTrainerId = id;
@@ -1172,9 +1448,6 @@ function openGymTrainerModal(id = null) {
     document.getElementById('gymTrainerRole').value = t.role || '';
     document.getElementById('gymTrainerSalary').value = t.baseSalary ?? 0;
     document.getElementById('gymTrainerCommPct').value = t.commissionPct ?? 0;
-    if (state.plan === 'pro' && t.branch && document.getElementById('gymTrainerBranch')) {
-      document.getElementById('gymTrainerBranch').value = t.branch;
-    }
     document.getElementById('saveGymTrainerBtn').textContent = '💾 Update Trainer';
   } else {
     document.getElementById('gymTrainerModalTitle').textContent = '➕ Add Trainer / Coach';
@@ -1199,12 +1472,13 @@ async function saveGymTrainer() {
   const role = document.getElementById('gymTrainerRole').value.trim() || 'Personal Trainer';
   const baseSalary = parseFloat(document.getElementById('gymTrainerSalary').value) || 0;
   const commissionPct = parseFloat(document.getElementById('gymTrainerCommPct').value) || 0;
-  const branch = state.plan === 'pro' ? (document.getElementById('gymTrainerBranch')?.value || 'Main') : 'Main';
 
   if (!name) return showToast('የአሰልጣኝ ስም ያስፈልጋል', 'error');
   if (baseSalary < 0 || commissionPct < 0 || commissionPct > 100) return showToast('ትክክል ያልሆነ ቁጥር', 'error');
 
   try {
+    const existing = editingTrainerId ? allTrainers.find(x => x.id === editingTrainerId) : null;
+    const branch = existing?.branch || getActiveBranchName();
     const payload = { tenantId: state.tenantId, name, phone, role, baseSalary, commissionPct, branch };
     if (editingTrainerId) {
       await updateDoc(doc(db, 'staff', editingTrainerId), payload);
@@ -1223,7 +1497,7 @@ async function deleteGymTrainer(id, name) {
 }
 
 function getTrainerStats(trainerObj, monthVal = thisMonthStr()) {
-  const monthSales = allSales.filter(s => (s.date || '').startsWith(monthVal));
+  const monthSales = allSales.filter(s => (s.date || '').startsWith(monthVal) && matchesBranchFilter(s.branch));
   let salesCount = 0;
   let generatedRevenue = 0;
   let totalCommission = 0;
@@ -1256,7 +1530,9 @@ function getTrainerStats(trainerObj, monthVal = thisMonthStr()) {
   const baseSalary = parseFloat(trainerObj.baseSalary) || 0;
   const grossPay = baseSalary + totalCommission;
   const paidExpenses = allExpenses.filter(e =>
-    e.staffId === trainerObj.id && (e.payrollMonth === monthVal || (!e.payrollMonth && (e.date || '').startsWith(monthVal)))
+    matchesBranchFilter(e.branch) &&
+    e.staffId === trainerObj.id &&
+    (e.payrollMonth === monthVal || (!e.payrollMonth && (e.date || '').startsWith(monthVal)))
   );
   const paidOut = paidExpenses.reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
   const remainingBalance = Math.max(0, grossPay - paidOut);
@@ -1270,10 +1546,8 @@ function renderGymTrainers() {
   const search = (document.getElementById('searchGymTrainer')?.value || '').toLowerCase();
   const selectedMonth = document.getElementById('gymTrainerMonthFilter')?.value || thisMonthStr();
   trainerProfileMonth = selectedMonth;
-  const branchFilter = state.plan === 'pro' ? (document.getElementById('gymTrainerBranchFilter')?.value || 'all') : 'all';
 
-  let list = [...allTrainers];
-  if (branchFilter !== 'all') list = list.filter(t => (t.branch || 'Main') === branchFilter);
+  let list = allTrainers.filter(t => matchesBranchFilter(t.branch));
   if (search) list = list.filter(t => (t.name || '').toLowerCase().includes(search) || (t.role || '').toLowerCase().includes(search));
 
   if (list.length === 0) {
@@ -1329,7 +1603,7 @@ async function payGymTrainerBalance(trainerId) {
 
   if (isNaN(payAmt) || payAmt <= 0) return showToast('የሚከፈል ትክክለኛ መጠን ያስገቡ', 'error');
 
-  const branch = state.plan === 'pro' ? (t.branch || 'Main') : 'Main';
+  const branch = t.branch || getActiveBranchName();
   try {
     await addDoc(collection(db, 'expenses'), {
       tenantId: state.tenantId,
@@ -1439,10 +1713,8 @@ function renderGymSales() {
   const el = document.getElementById('gymSalesListContainer');
   if (!el) return;
   const search = (document.getElementById('searchGymSale')?.value || '').toLowerCase();
-  const branchFilter = state.plan === 'pro' ? (document.getElementById('gymSaleBranchFilter')?.value || 'all') : 'all';
 
-  let filtered = [...allSales];
-  if (branchFilter !== 'all') filtered = filtered.filter(o => o.branch === branchFilter);
+  let filtered = allSales.filter(o => matchesBranchFilter(o.branch));
   if (saleDateFilter === 'recent') {
     const today = todayStr();
     const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
@@ -1508,7 +1780,8 @@ async function addExpense() {
   const amount = parseFloat(document.getElementById('expAmount').value);
   const date = document.getElementById('expDate').value;
   const note = document.getElementById('expNote').value.trim();
-  const branch = state.plan === 'pro' ? (document.getElementById('expBranch')?.value || 'Main') : 'Main';
+  const branch = getActiveBranchName();
+
   if (!category) return showToast('Category ያስፈልጋል', 'error');
   if (isNaN(amount) || amount <= 0) return showToast('ትክክል ያለው ዋጋ ያስፈልጋል', 'error');
   if (!date) return showToast('ቀን ያስፈልጋል', 'error');
@@ -1545,7 +1818,9 @@ function renderExpenses() {
   const el = document.getElementById('expenseList');
   if (!el) return;
   const search = (document.getElementById('searchExpense')?.value || '').toLowerCase();
-  let filtered = [...allExpenses];
+  const branchExpenses = allExpenses.filter(e => matchesBranchFilter(e.branch));
+  let filtered = [...branchExpenses];
+
   if (expenseDateFilter === 'recent') {
     const today = todayStr();
     filtered = filtered.filter(e => e.date === today);
@@ -1560,7 +1835,7 @@ function renderExpenses() {
   filtered.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
 
   const filteredTotal = filtered.reduce((s, e) => s + (e.amount || 0), 0);
-  const allTotal = allExpenses.reduce((s, e) => s + (e.amount || 0), 0);
+  const allTotal = branchExpenses.reduce((s, e) => s + (e.amount || 0), 0);
   if (document.getElementById('expMonthTotal')) document.getElementById('expMonthTotal').textContent = money(filteredTotal);
   if (document.getElementById('expAllTotal')) document.getElementById('expAllTotal').textContent = money(allTotal);
 
@@ -1600,10 +1875,8 @@ function renderReports() {
   else if (reportType === 'monthly') { prefix = document.getElementById('reportMonth').value || thisMonthStr(); label = `Monthly (${prefix})`; }
   else { prefix = document.getElementById('reportYear').value || thisYearStr(); label = `Yearly (${prefix})`; }
 
-  const branchFilter = state.plan === 'pro' ? (document.getElementById('reportBranch')?.value || 'all') : 'all';
-  let periodSales = allSales.filter(o => (o.date || '').startsWith(prefix));
-  let periodExpenses = allExpenses.filter(e => (e.date || '').startsWith(prefix));
-  if (branchFilter !== 'all') { periodSales = periodSales.filter(o => o.branch === branchFilter); periodExpenses = periodExpenses.filter(e => e.branch === branchFilter); }
+  const periodSales = allSales.filter(o => (o.date || '').startsWith(prefix) && matchesBranchFilter(o.branch));
+  const periodExpenses = allExpenses.filter(e => (e.date || '').startsWith(prefix) && matchesBranchFilter(e.branch));
 
   const revenue = periodSales.reduce((s, o) => s + (o.paidAmount || 0), 0);
   const expenses = periodExpenses.reduce((s, e) => s + (e.amount || 0), 0);
@@ -1612,13 +1885,17 @@ function renderReports() {
   const cashTotal = periodSales.filter(o => (o.paymentType || 'cash') === 'cash').reduce((s, o) => s + (o.paidAmount || 0), 0);
   const transferTotal = periodSales.filter(o => o.paymentType === 'transfer').reduce((s, o) => s + (o.paidAmount || 0), 0);
 
+  const branchTag = (state.plan === 'pro' && allBranches.length > 0)
+    ? ` • ${selectedBranch === 'all' ? 'All Branches' : selectedBranch}`
+    : '';
+
   document.getElementById('repRevenue').textContent = money(revenue);
   document.getElementById('repExpenses').textContent = money(expenses);
   document.getElementById('repProfit').textContent = money(profit);
   if (document.getElementById('repCommissions')) document.getElementById('repCommissions').textContent = money(commissions);
   document.getElementById('repCash').textContent = money(cashTotal) + ' ETB';
   document.getElementById('repTransfer').textContent = money(transferTotal) + ' ETB';
-  document.getElementById('reportHeader').textContent = label;
+  document.getElementById('reportHeader').textContent = label + branchTag;
 }
 
 async function saveSettings() {
