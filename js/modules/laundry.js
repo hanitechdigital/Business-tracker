@@ -43,10 +43,6 @@ const LAUNDRY_MODALS_HTML = `
       <button class="modal-close" onclick="window.closeServiceModal()">×</button>
     </div>
     <div class="modal-body">
-      <div id="serviceBranchSection" style="display:none;">
-        <label class="field-label" style="margin-top:0;">🏢 Branch *</label>
-        <select id="serviceBranch"></select>
-      </div>
       <label class="field-label" style="margin-top:0;">📁 Category *</label>
       <input list="serviceCategoryList" id="serviceCategory" placeholder="e.g. ልብስ ማጠብ">
       <datalist id="serviceCategoryList">
@@ -191,7 +187,6 @@ export const LaundryModule = {
       <div class="pos-layout">
         <div class="pos-cart">
           <div class="pos-cart-header">
-            <div id="posBranchSection" style="display:none; margin-bottom:12px;"><label class="field-label" style="margin-top:0;">🏢 Branch *</label><select id="orderBranch" style="margin-bottom:8px;"></select></div>
             <label class="field-label" style="margin-top:0;">👤 Customer *</label>
             <input type="text" id="orderCustomer" placeholder="Customer name" list="customerList" style="margin-bottom:8px;">
             <datalist id="customerList"></datalist>
@@ -226,7 +221,6 @@ export const LaundryModule = {
         </div>
         <div class="filter-bar">
           <input type="text" id="searchOrders" placeholder="🔍 Search customer..." oninput="window.ldOrdersSearch()">
-          <select id="orderBranchFilter" onchange="window.filterOrdersByBranch()" style="display:none; width:auto;"><option value="all">📊 All Branches</option></select>
         </div>
         <div class="date-filter-chips" id="orderDateChips">
           <button class="date-chip active" onclick="window.setOrderDateFilter('recent', this)">Recent</button>
@@ -249,7 +243,6 @@ export const LaundryModule = {
         <div class="card-title"><span>👥 Customers</span></div>
         <div class="filter-bar">
           <input type="text" id="searchCustomers" placeholder="🔍 Search customer..." oninput="window.ldCustomersSearch()">
-          <select id="customerBranchFilter" onchange="window.filterCustomersByBranch()" style="display:none; width:auto;"><option value="all">📊 All Branches</option></select>
         </div>
         <div id="customersListContainer"></div>
         <div class="pagination-controls" id="customersPagination"></div>
@@ -260,7 +253,6 @@ export const LaundryModule = {
         <div class="card-title"><span>💸 Expenses</span></div>
         <div style="background:var(--bg); padding:16px; border-radius:8px; margin-bottom:20px; border:1px solid var(--border);">
           <h4 style="font-size:14px; font-weight:700; margin-bottom:12px;">➕ Add Expense</h4>
-          <div id="expBranchSection" style="display:none; margin-bottom:12px;"><label class="field-label" style="margin-top:0;">🏢 Branch *</label><select id="expBranch"></select></div>
           <label class="field-label" style="margin-top:0;">📁 Category *</label>
           <input list="expenseCategoryList" id="expCategory" placeholder="e.g. 🏠 Rent">
           <datalist id="expenseCategoryList"><option value="🏠 Rent"><option value="⚡ Electricity"><option value="💧 Water"><option value="🌐 Internet"><option value="👥 Salary"><option value="🚚 Transport"><option value="📱 Phone"><option value="🔧 Maintenance"><option value="🧴 Detergent"></datalist>
@@ -296,7 +288,6 @@ export const LaundryModule = {
         </div>
         <div id="reportHeader" style="text-align:center; font-size:13px; font-weight:700; color:var(--text-muted); margin-bottom:8px;">Daily</div>
         <div id="reportDateContainer" style="margin-bottom:16px;"><input type="date" id="reportDate" oninput="window.renderReports()"><input type="month" id="reportMonth" oninput="window.renderReports()" style="display:none;"><input type="number" id="reportYear" placeholder="2026" min="2000" max="2100" oninput="if(this.value.length >= 4) window.renderReports()" style="display:none;"></div>
-        <div id="reportBranchSection" style="display:none; margin-bottom:16px;"><label class="field-label" style="margin-top:0;">🏢 Branch Filter</label><select id="reportBranch" onchange="window.renderReports()"><option value="all">📊 All Branches</option></select></div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
           <div class="summary-box green" style="margin-bottom:0;"><div class="label">Revenue</div><div class="value" id="repRevenue" style="font-size:20px;">0.00</div></div>
           <div class="summary-box red" style="margin-bottom:0;"><div class="label">Expenses</div><div class="value" id="repExpenses" style="font-size:20px;">0.00</div></div>
@@ -402,6 +393,13 @@ export const LaundryModule = {
     window.ldCustomersSearch = () => { customersPage = 1; renderCustomersList(); };
     window.ldExpensesSearch = () => { expensesPage = 1; renderExpenses(); };
 
+    if (!window.__ldBranchListenerAttached) {
+      window.__ldBranchListenerAttached = true;
+      window.addEventListener('hy:branchChanged', () => {
+        refreshAllBranchFilteredViews();
+      });
+    }
+
     const today = todayStr();
     if (document.getElementById('orderPickup')) document.getElementById('orderPickup').value = today;
     if (document.getElementById('expDate')) document.getElementById('expDate').value = today;
@@ -443,6 +441,7 @@ export const LaundryModule = {
     allBranches = []; allServices = []; allSales = []; allExpenses = []; allCustomers = []; cart = [];
     editingServiceId = null; editingCustomerName = null; currentCustomerName = null;
     editingOrderId = null; editingExpenseId = null;
+    window.__ldBranchListenerAttached = false;
     servicePage = 1; ordersPage = 1; customersPage = 1; expensesPage = 1;
     orderDateFilter = 'recent'; orderStatusFilter = 'all'; expenseDateFilter = 'recent'; reportType = 'daily';
     openCategories = new Set();
@@ -497,12 +496,53 @@ async function loadAllData(appState) {
 }
 
 // ═══════════════════════════════════════════
-// 🧠 HELPER FUNCTIONS (Local to Module)
+// 🧠 HELPER FUNCTIONS & GLOBAL BRANCH BRIDGE
 // ═══════════════════════════════════════════
+function getActiveBranchFilter() {
+  try {
+    if (typeof window.hyGetSelectedBranch === 'function') {
+      const b = window.hyGetSelectedBranch();
+      if (b) return String(b).trim();
+    }
+    const stored = localStorage.getItem('hy_selected_branch_v1');
+    if (stored) return String(stored).trim();
+  } catch (e) {}
+  return 'all';
+}
+
+function matchesBranchRecord(rec, branchFilter) {
+  const sel = (branchFilter || getActiveBranchFilter() || 'all').trim();
+  if (!sel || sel.toLowerCase() === 'all') return true;
+  const recBranch = String(rec?.branch || '').trim();
+  if (!recBranch) return sel.toLowerCase() === 'main';
+  return recBranch.toLowerCase() === sel.toLowerCase();
+}
+
+function getTargetBranchForWrite() {
+  const sel = getActiveBranchFilter();
+  if (sel && sel.toLowerCase() !== 'all') return sel;
+  if (state.plan === 'pro' && allBranches.length > 0) {
+    const mainB = allBranches.find(b => b.name === 'Main');
+    return mainB ? mainB.name : allBranches[0].name;
+  }
+  return 'Main';
+}
+
+function refreshAllBranchFilteredViews() {
+  updateMobileHome();
+  renderServiceList();
+  renderPOSProducts();
+  renderOrders();
+  renderCustomersList();
+  renderExpenses();
+  renderReports();
+}
+
 function updateMobileHome() {
   const today = todayStr();
-  const todaySales = allSales.filter(s => s.date === today).reduce((s, o) => s + (Number(o.paidAmount) || 0), 0);
-  const todayExpenses = allExpenses.filter(e => e.date === today).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const bFilter = getActiveBranchFilter();
+  const todaySales = allSales.filter(s => s.date === today && matchesBranchRecord(s, bFilter)).reduce((s, o) => s + (Number(o.paidAmount) || 0), 0);
+  const todayExpenses = allExpenses.filter(e => e.date === today && matchesBranchRecord(e, bFilter)).reduce((s, e) => s + (Number(e.amount) || 0), 0);
   const todayProfit = todaySales - todayExpenses;
   const el1 = document.getElementById('mobTodaySales');
   const el2 = document.getElementById('mobTodayExpenses');
@@ -542,34 +582,7 @@ function renderBranchSettings() {
 }
 
 function updateBranchDropdowns() {
-  const hasBranches = state.plan === 'pro' && allBranches.length > 0;
-  const opts = allBranches.map(b => `<option value="${esc(b.name)}">${esc(b.name)}</option>`).join('');
-
-  ['posBranchSection', 'serviceBranchSection', 'expBranchSection', 'reportBranchSection'].forEach(sec => {
-    const el = document.getElementById(sec);
-    if (el) el.style.display = hasBranches ? 'block' : 'none';
-  });
-
-  ['orderBranch', 'serviceBranch', 'expBranch'].forEach(selId => {
-    const sel = document.getElementById(selId);
-    if (sel && hasBranches) {
-      const currentVal = sel.value;
-      sel.innerHTML = opts;
-      if (currentVal) sel.value = currentVal;
-    }
-  });
-
-  ['reportBranch', 'orderBranchFilter', 'customerBranchFilter'].forEach(fId => {
-    const el = document.getElementById(fId);
-    if (el) {
-      el.style.display = hasBranches ? 'block' : 'none';
-      if (hasBranches) {
-        const currentVal = el.value;
-        el.innerHTML = '<option value="all">📊 All Branches</option>' + opts;
-        if (currentVal) el.value = currentVal;
-      }
-    }
-  });
+  refreshAllBranchFilteredViews();
 }
 
 async function addBranch() {
@@ -603,9 +616,6 @@ function openServiceModal(id = null) {
     document.getElementById('serviceCategory').value = s.category || '';
     document.getElementById('serviceName').value = s.name || '';
     document.getElementById('servicePrice').value = s.price || '';
-    if (state.plan === 'pro' && s.branch && document.getElementById('serviceBranch')) {
-      document.getElementById('serviceBranch').value = s.branch;
-    }
     document.getElementById('saveServiceBtn').textContent = '💾 Update';
   } else {
     document.getElementById('serviceModalTitle').textContent = '➕ Add Service';
@@ -626,7 +636,7 @@ async function saveService() {
   const category = document.getElementById('serviceCategory').value.trim();
   const name = document.getElementById('serviceName').value.trim();
   const price = parseFloat(document.getElementById('servicePrice').value);
-  const branch = state.plan === 'pro' ? (document.getElementById('serviceBranch')?.value || 'Main') : 'Main';
+  const branch = getTargetBranchForWrite();
 
   if (!category) return showToast('Category ያስፈልጋል', 'error');
   if (!name) return showToast('Service Name ያስፈልጋል', 'error');
@@ -660,7 +670,8 @@ function renderServiceList() {
   const container = document.getElementById('serviceListContainer');
   if (!container) return;
   const search = (document.getElementById('searchService')?.value || '').toLowerCase();
-  let filtered = allServices;
+  const bFilter = getActiveBranchFilter();
+  let filtered = allServices.filter(s => matchesBranchRecord(s, bFilter));
   if (search) filtered = filtered.filter(s => (s.name || '').toLowerCase().includes(search) || (s.category || '').toLowerCase().includes(search));
 
   if (filtered.length === 0) {
@@ -716,7 +727,8 @@ function renderPOSProducts() {
   const listEl = document.getElementById('sellProductList');
   if (!listEl) return;
   const search = (document.getElementById('searchProduct')?.value || '').toLowerCase();
-  let filtered = allServices;
+  const bFilter = getActiveBranchFilter();
+  let filtered = allServices.filter(s => matchesBranchRecord(s, bFilter));
   if (search) filtered = filtered.filter(s => (s.name || '').toLowerCase().includes(search) || (s.category || '').toLowerCase().includes(search));
 
   if (filtered.length === 0) {
@@ -790,7 +802,7 @@ async function completeOrder() {
   const pickup = document.getElementById('orderPickup').value;
   const paid = parseFloat(document.getElementById('orderPaid').value) || 0;
   const paymentType = document.getElementById('orderPaymentType').value;
-  const branch = state.plan === 'pro' ? (document.getElementById('orderBranch')?.value || 'Main') : 'Main';
+  const branch = getTargetBranchForWrite();
 
   if (!customer) return showToast('የደንበኛ ስም ያስፈልጋል', 'error');
   if (!pickup) return showToast('Pickup Date ያስፈልጋል', 'error');
@@ -827,8 +839,8 @@ function getFilteredOrders() {
   const search = (document.getElementById('searchOrders')?.value || '').toLowerCase();
   let filtered = allSales.filter(o => !o.orderDeleted);
 
-  const branchFilter = state.plan === 'pro' ? (document.getElementById('orderBranchFilter')?.value || 'all') : 'all';
-  if (branchFilter !== 'all') filtered = filtered.filter(o => o.branch === branchFilter);
+  const branchFilter = getActiveBranchFilter();
+  if (branchFilter !== 'all') filtered = filtered.filter(o => matchesBranchRecord(o, branchFilter));
 
   if (orderDateFilter === 'recent') {
     const today = todayStr();
@@ -898,7 +910,7 @@ function renderOrders() {
       : `<button class="status-btn status-btn-undo" onclick="window.markProcessing('${o.id}')">↩️ Undo</button>`;
     return `<div class="order-card">
       <div class="order-card-header">
-        <div><div class="order-card-customer">👤 ${esc(o.customer || '-')}</div><div class="order-card-phone">📞 ${esc(o.customerPhone || '-')}</div>${o.branch ? `<div style="font-size:11px; color:var(--text-muted); margin-top:2px;">🏢 ${esc(o.branch)}</div>` : ''}</div>
+        <div><div class="order-card-customer">👤 ${esc(o.customer || '-')}</div><div class="order-card-phone">📞 ${esc(o.customerPhone || '-')}</div></div>
         <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;">
           <div style="display:flex; align-items:center; gap:6px;">
             ${statusBadge}
@@ -1029,7 +1041,7 @@ function renderCustomersList() {
   const el = document.getElementById('customersListContainer');
   if (!el) return;
   const search = (document.getElementById('searchCustomers')?.value || '').toLowerCase();
-  const branchFilter = state.plan === 'pro' ? (document.getElementById('customerBranchFilter')?.value || 'all') : 'all';
+  const branchFilter = getActiveBranchFilter();
 
   const map = {};
   allCustomers.forEach(c => {
@@ -1049,7 +1061,7 @@ function renderCustomersList() {
   if (branchFilter !== 'all') {
     list = list.filter(c => {
       const cSales = allSales.filter(s => s.customer === c.name);
-      return c.branch === branchFilter || cSales.some(s => s.branch === branchFilter);
+      return matchesBranchRecord(c, branchFilter) || cSales.some(s => matchesBranchRecord(s, branchFilter));
     });
   }
 
@@ -1074,7 +1086,7 @@ function renderCustomersList() {
       <div class="customer-row">
         <div class="customer-info">
           <div class="customer-name">👤 ${esc(c.name)}</div>
-          <div class="customer-meta">📞 ${esc(c.phone || '-')} | 🧺 ${stats.orderCount} orders | 💰 ${money(stats.totalPaid)} paid ${c.branch && state.plan === 'pro' ? `<br>🏢 ${esc(c.branch)}` : ''}</div>
+          <div class="customer-meta">📞 ${esc(c.phone || '-')} | 🧺 ${stats.orderCount} orders | 💰 ${money(stats.totalPaid)} paid</div>
         </div>
         ${stats.totalDebt > 0.01 ? `<div class="customer-debt-badge">⚠️ ${money(stats.totalDebt)}</div>` : '<div style="color:var(--success); font-size:20px;">✓</div>'}
       </div>
@@ -1250,7 +1262,7 @@ async function addExpense() {
   const amount = parseFloat(document.getElementById('expAmount').value);
   const date = document.getElementById('expDate').value;
   const note = document.getElementById('expNote').value.trim();
-  const branch = state.plan === 'pro' ? (document.getElementById('expBranch')?.value || 'Main') : 'Main';
+  const branch = getTargetBranchForWrite();
 
   if (!category) return showToast('Category ያስፈልጋል', 'error');
   if (isNaN(amount) || amount <= 0) return showToast('ትክክል ያለው ዋጋ ያስፈልጋል', 'error');
@@ -1285,7 +1297,8 @@ function setExpenseDateFilter(filter, btn) {
 function renderExpenses() {
   const el = document.getElementById('expenseList');
   if (!el) return;
-  let filtered = allExpenses;
+  const bFilter = getActiveBranchFilter();
+  let filtered = allExpenses.filter(e => matchesBranchRecord(e, bFilter));
   const search = (document.getElementById('searchExpense')?.value || '').toLowerCase();
   if (search) filtered = filtered.filter(e => (e.category || '').toLowerCase().includes(search) || (e.note || '').toLowerCase().includes(search));
 
@@ -1322,8 +1335,8 @@ function renderExpenses() {
     `).join('');
   }
 
-  const monthTotal = allExpenses.filter(e => e.date && e.date.startsWith(currentMonth)).reduce((s, e) => s + (Number(e.amount) || 0), 0);
-  const allTotal = allExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const monthTotal = allExpenses.filter(e => matchesBranchRecord(e, bFilter) && e.date && e.date.startsWith(currentMonth)).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const allTotal = allExpenses.filter(e => matchesBranchRecord(e, bFilter)).reduce((s, e) => s + (Number(e.amount) || 0), 0);
   if (document.getElementById('expMonthTotal')) document.getElementById('expMonthTotal').textContent = money(monthTotal);
   if (document.getElementById('expAllTotal')) document.getElementById('expAllTotal').textContent = money(allTotal);
 
@@ -1401,8 +1414,7 @@ function renderReports() {
   const headerEl = document.getElementById('reportHeader');
   if (headerEl) headerEl.textContent = headerText;
 
-  let branchFilter = 'all';
-  if (state.plan === 'pro' && document.getElementById('reportBranch')) branchFilter = document.getElementById('reportBranch').value;
+  const branchFilter = getActiveBranchFilter();
 
   let filteredSales = allSales.filter(s => {
     if (reportType === 'daily') return s.date === filterDate;
@@ -1414,8 +1426,8 @@ function renderReports() {
   });
 
   if (branchFilter !== 'all') {
-    filteredSales = filteredSales.filter(s => s.branch === branchFilter);
-    filteredExpenses = filteredExpenses.filter(e => e.branch === branchFilter);
+    filteredSales = filteredSales.filter(s => matchesBranchRecord(s, branchFilter));
+    filteredExpenses = filteredExpenses.filter(e => matchesBranchRecord(e, branchFilter));
   }
 
   const totalPaid = filteredSales.reduce((s, o) => s + (Number(o.paidAmount) || 0), 0);
