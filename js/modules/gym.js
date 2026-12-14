@@ -515,12 +515,19 @@ export const GymModule = {
   onPageChange: (panelId) => {
     bindTopThreeDotsBranchSwitch();
     if (panelId === 'panelMembers') renderGymMembers();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
     if (panelId === 'panelPlans') renderGymPlans();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
     if (panelId === 'panelTrainers') renderGymTrainers();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
     if (panelId === 'panelSales') renderGymSales();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
     if (panelId === 'panel4') renderExpenses();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
     if (panelId === 'panel6') renderReports();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
     if (panelId === 'panelMobileHome') updateMobileHome();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
   },
 
   cleanup: () => {
@@ -589,39 +596,52 @@ async function loadAllData(appState) {
     allPlans.sort((a, b) => (Number(a.days) || 0) - (Number(b.days) || 0));
     populateMemberDropdowns();
     renderGymPlans();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
   });
   unsubTrainers = onSnapshot(query(collection(db, 'staff'), where('tenantId', '==', tenantId)), snap => {
     allTrainers = []; snap.forEach(d => allTrainers.push({ id: d.id, ...d.data() }));
     allTrainers.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     populateMemberDropdowns();
     renderGymTrainers();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
     if (currentTrainerId) showGymTrainerProfile(currentTrainerId);
     if (currentMemberProfileId) showGymMemberProfile(currentMemberProfileId);
     renderReports();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
   });
   unsubMembers = onSnapshot(query(collection(db, 'customers'), where('tenantId', '==', tenantId)), snap => {
     allMembers = []; snap.forEach(d => allMembers.push({ id: d.id, ...d.data() }));
     allMembers.sort((a, b) => (a.expiryDate || '').localeCompare(b.expiryDate || ''));
     renderGymMembers();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
     if (currentMemberProfileId) showGymMemberProfile(currentMemberProfileId);
     updateMobileHome();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
   });
   unsubSales = onSnapshot(query(collection(db, 'sales'), where('tenantId', '==', tenantId)), snap => {
     allSales = []; snap.forEach(d => allSales.push({ id: d.id, ...d.data() }));
     allSales.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
     renderGymSales();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
     renderGymTrainers();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
     if (currentTrainerId) showGymTrainerProfile(currentTrainerId);
     renderReports();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
     updateMobileHome();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
   });
   unsubExpenses = onSnapshot(query(collection(db, 'expenses'), where('tenantId', '==', tenantId)), snap => {
     allExpenses = []; snap.forEach(d => allExpenses.push({ id: d.id, ...d.data() }));
     renderExpenses();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
     renderGymTrainers();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
     if (currentTrainerId) showGymTrainerProfile(currentTrainerId);
     renderReports();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
     updateMobileHome();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
   });
 }
 
@@ -710,6 +730,7 @@ function updateBranchBadge() {
 function openGymBranchPopover() {
   renderGymBranchSwitchList();
   document.getElementById(BRANCH_POPOVER_ID)?.classList.add('open');
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
 }
 
 function closeGymBranchPopover() {
@@ -722,11 +743,17 @@ function selectGymBranch(branchName) {
   updateBranchBadge();
   renderGymBranchSwitchList();
   renderGymMembers();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
   renderGymTrainers();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
   renderGymSales();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
   renderExpenses();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
   renderReports();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
   updateMobileHome();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
   if (currentTrainerId) showGymTrainerProfile(currentTrainerId);
   closeGymBranchPopover();
   showToast(`🏢 Branch: ${selectedBranch === 'all' ? 'All Branches' : selectedBranch}`);
@@ -833,6 +860,7 @@ function openGymPlanModal(id = null) {
     document.getElementById('saveGymPlanBtn').textContent = '💾 Save Plan';
   }
   document.getElementById(PLAN_MODAL_ID)?.classList.add('open');
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
 }
 
 function closeGymPlanModal() {
@@ -1003,7 +1031,7 @@ function showGymMemberProfile(memberId) {
       </div>
 
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
-        <button class="btn btn-success" onclick="window.checkInGymMember('${m.id}')" style="flex:1; margin-top:0; padding:9px 12px; font-size:12.5px;">✅ Check-in</button>
+        <button class="btn btn-success" onclick="event.stopPropagation(); window.checkInGymMember('${m.id}')" style="flex:1; margin-top:0; padding:9px 12px; font-size:12.5px;">✅ Check-in</button>
         <button class="btn btn-primary" onclick="window.closeGymMemberProfile(); window.renewGymMember('${m.id}')" style="flex:1; margin-top:0; padding:9px 12px; font-size:12.5px;">🔄 Renew</button>
         ${unpaidAmt > 0.01 ? `<button class="btn btn-outline" onclick="window.closeGymMemberProfile(); window.openGymMemberPayModal('${m.id}')" style="flex:1; margin-top:0; padding:9px 12px; font-size:12.5px; color:var(--warning); border-color:var(--warning);">💵 Pay Balance</button>` : ''}
       </div>
@@ -1017,6 +1045,7 @@ function showGymMemberProfile(memberId) {
     `;
   }
   document.getElementById(MEMBER_PROFILE_MODAL_ID)?.classList.add('open');
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
 }
 
 function closeGymMemberProfile() {
@@ -1080,6 +1109,7 @@ function openGymMemberModal(id = null) {
   }
   updateMemberUnpaidPreview();
   document.getElementById(MEMBER_MODAL_ID)?.classList.add('open');
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
 }
 
 function closeGymMemberModal() {
@@ -1101,6 +1131,7 @@ function openGymMemberPayModal(memberId) {
   document.getElementById('payModalDate').value = todayStr();
   document.getElementById('payModalMethod').value = m.paymentType || 'cash';
   document.getElementById(MEMBER_PAY_MODAL_ID)?.classList.add('open');
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
 }
 
 function closeGymMemberPayModal() {
@@ -1195,6 +1226,7 @@ function openGymMemberFreezeModal(memberId) {
   document.getElementById('freezeNewExpiryDate').value = m.expiryDate || todayStr();
   document.getElementById('freezeReasonNote').value = '';
   document.getElementById(MEMBER_FREEZE_MODAL_ID)?.classList.add('open');
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
 }
 
 function closeGymMemberFreezeModal() {
@@ -1506,6 +1538,7 @@ function setMemberStatusFilter(filter, btn) {
   btn.classList.add('active');
   membersPage = 1;
   renderGymMembers();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
 }
 
 function renderGymMembers() {
@@ -1543,10 +1576,10 @@ function renderGymMembers() {
     const st = getMemberStatus(m);
     const unpaid = Math.max(0, Number(m.unpaidAmount) || 0);
     return `
-      <div class="customer-card" style="border-left: 4px solid ${st.color};">
+      <div class="customer-card" onclick="event.stopPropagation(); window.showGymMemberProfile('${m.id}')" style="border-left: 4px solid ${st.color}; cursor:pointer;">
         <div class="customer-row">
           <div class="customer-info">
-            <div class="customer-name" onclick="window.showGymMemberProfile('${m.id}')" style="cursor:pointer;">👤 ${esc(m.name)} <span style="font-size:11px; background:${st.bg}; color:${st.color}; padding:2px 8px; border-radius:8px; font-weight:700; margin-left:4px;">${st.label}</span></div>
+            <div class="customer-name" onclick="event.stopPropagation(); window.showGymMemberProfile('${m.id}')" style="cursor:pointer;">👤 ${esc(m.name)} <span style="font-size:11px; background:${st.bg}; color:${st.color}; padding:2px 8px; border-radius:8px; font-weight:700; margin-left:4px;">${st.label}</span></div>
             <div class="customer-meta" style="margin-top:4px;">
               🎟️ ${esc(m.planName || 'Plan')} • 📅 Exp: <b>${esc(m.expiryDate || '-')}</b>${m.trainerName ? ` • 🏋️ ${esc(m.trainerName)}` : ''}
             </div>
@@ -1556,15 +1589,15 @@ function renderGymMembers() {
           </div>
           <div style="display:flex; flex-direction:column; gap:5px; align-items:flex-end;">
             <div style="display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end;">
-              <button onclick="window.checkInGymMember('${m.id}')" style="background:rgba(16,185,129,0.14); color:var(--success); border:none; border-radius:6px; padding:5px 9px; font-size:11.5px; font-weight:700; cursor:pointer;">✅ Check-in</button>
-              <button onclick="window.renewGymMember('${m.id}')" style="background:rgba(59,130,246,0.14); color:var(--info); border:none; border-radius:6px; padding:5px 9px; font-size:11.5px; font-weight:700; cursor:pointer;">🔄 Renew</button>
-              <button onclick="window.openGymMemberFreezeModal('${m.id}')" style="background:rgba(139,92,246,0.14); color:#8b5cf6; border:none; border-radius:6px; padding:5px 8px; font-size:11.5px; font-weight:700; cursor:pointer;">❄️ Freeze</button>
+              <button onclick="event.stopPropagation(); window.checkInGymMember('${m.id}')" style="background:rgba(16,185,129,0.14); color:var(--success); border:none; border-radius:6px; padding:5px 9px; font-size:11.5px; font-weight:700; cursor:pointer;">✅ Check-in</button>
+              <button onclick="event.stopPropagation(); window.renewGymMember('${m.id}')" style="background:rgba(59,130,246,0.14); color:var(--info); border:none; border-radius:6px; padding:5px 9px; font-size:11.5px; font-weight:700; cursor:pointer;">🔄 Renew</button>
+              <button onclick="event.stopPropagation(); window.openGymMemberFreezeModal('${m.id}')" style="background:rgba(139,92,246,0.14); color:#8b5cf6; border:none; border-radius:6px; padding:5px 8px; font-size:11.5px; font-weight:700; cursor:pointer;">❄️ Freeze</button>
             </div>
             <div style="display:flex; gap:5px; align-items:center;">
-              ${unpaid > 0.01 ? `<button onclick="window.openGymMemberPayModal('${m.id}')" style="background:rgba(245,158,11,0.18); color:var(--warning); border:none; border-radius:6px; padding:4px 9px; font-size:11.5px; font-weight:800; cursor:pointer;">💵 Pay</button>` : ''}
-              <button onclick="window.showGymMemberProfile('${m.id}')" style="background:rgba(59,130,246,0.12); color:var(--info); border:none; border-radius:6px; padding:4px 8px; font-size:11px; font-weight:700; cursor:pointer;">👤 Profile</button>
-              <button onclick="window.openGymMemberModal('${m.id}')" style="background:rgba(148,163,184,0.15); color:var(--text-main); border:none; border-radius:6px; padding:4px 8px; font-size:11px; cursor:pointer;">✏️ / 📜</button>
-              <button onclick="window.deleteGymMember('${m.id}', '${escJs(m.name)}')" style="background:rgba(239,68,68,0.12); color:var(--danger); border:none; border-radius:6px; padding:4px 8px; font-size:11px; cursor:pointer;">🗑️</button>
+              ${unpaid > 0.01 ? `<button onclick="event.stopPropagation(); window.openGymMemberPayModal('${m.id}')" style="background:rgba(245,158,11,0.18); color:var(--warning); border:none; border-radius:6px; padding:4px 9px; font-size:11.5px; font-weight:800; cursor:pointer;">💵 Pay</button>` : ''}
+              <button onclick="event.stopPropagation(); window.showGymMemberProfile('${m.id}')" style="background:rgba(59,130,246,0.12); color:var(--info); border:none; border-radius:6px; padding:4px 8px; font-size:11px; font-weight:700; cursor:pointer;">👤 Profile</button>
+              <button onclick="event.stopPropagation(); window.openGymMemberModal('${m.id}')" style="background:rgba(148,163,184,0.15); color:var(--text-main); border:none; border-radius:6px; padding:4px 8px; font-size:11px; cursor:pointer;">✏️ / 📜</button>
+              <button onclick="event.stopPropagation(); window.deleteGymMember('${m.id}', '${escJs(m.name)}')" style="background:rgba(239,68,68,0.12); color:var(--danger); border:none; border-radius:6px; padding:4px 8px; font-size:11px; cursor:pointer;">🗑️</button>
             </div>
           </div>
         </div>
@@ -1600,6 +1633,7 @@ function openGymTrainerModal(id = null) {
     document.getElementById('saveGymTrainerBtn').textContent = '💾 Save Trainer';
   }
   document.getElementById(TRAINER_MODAL_ID)?.classList.add('open');
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
 }
 
 function closeGymTrainerModal() {
@@ -1826,6 +1860,7 @@ function showGymTrainerProfile(trainerId) {
     `;
   }
   document.getElementById(TRAINER_PROFILE_MODAL_ID)?.classList.add('open');
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
 }
 
 function closeGymTrainerProfile() {
@@ -1848,6 +1883,7 @@ function setGymSaleDateFilter(filter, btn) {
   else { picker.style.display = 'none'; }
   salesPage = 1;
   renderGymSales();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
 }
 
 function renderGymSales() {
@@ -1948,6 +1984,7 @@ function setExpenseDateFilter(filter, btn) {
   else { picker.style.display = 'none'; }
   expensesPage = 1;
   renderExpenses();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
 }
 
 async function deleteExpense(id) {
@@ -2007,6 +2044,7 @@ function setReportType(type, btn) {
   else if (type === 'monthly') { dateInput.style.display = 'none'; monthInput.style.display = 'block'; yearInput.style.display = 'none'; }
   else { dateInput.style.display = 'none'; monthInput.style.display = 'none'; yearInput.style.display = 'block'; }
   renderReports();
+  if (typeof window.applyGymLanguage === 'function') window.applyGymLanguage(state.language);
 }
 
 function renderReports() {
@@ -2059,3 +2097,128 @@ function renderPagination(containerId, totalItems, currentPage, perPage, onPageC
   const totalPages = Math.max(1, Math.ceil(totalItems / perPage));
   el.innerHTML = `<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:12px;"><span style="font-size:12px; color:var(--text-muted);">Show</span><select onchange="(${onPerPageChange.toString()})(parseInt(this.value))" style="width:auto; padding:4px 8px; font-size:12px; border-radius:6px;">${[10, 25, 50].map(n => `<option value="${n}" ${n === perPage ? 'selected' : ''}>${n}</option>`).join('')}</select><span style="font-size:12px; color:var(--text-muted);">| ${totalItems} total | Page ${currentPage} of ${totalPages}</span><button onclick="(${onPageChange.toString()})(${currentPage - 1})" ${currentPage <= 1 ? 'disabled' : ''} style="padding:4px 10px; font-size:12px; border-radius:6px; border:1px solid var(--border); background:var(--card-bg); color:var(--text-main); cursor:pointer;">← Prev</button><button onclick="(${onPageChange.toString()})(${currentPage + 1})" ${currentPage >= totalPages ? 'disabled' : ''} style="padding:4px 10px; font-size:12px; border-radius:6px; border:1px solid var(--border); background:var(--card-bg); color:var(--text-main); cursor:pointer;">Next →</button></div>`;
 }
+
+
+// ═══════════════════════════════════════════
+// 🌐 GYM FULL BILINGUAL TRANSLATION (AMHARIC <-> ENGLISH)
+// ═══════════════════════════════════════════
+const GYM_DICT_AM = {
+  "Today's Gym Summary": "የዛሬ የጂም ማጠቃለያ",
+  "Revenue": "ገቢ",
+  "Expenses": "ወጪዎች",
+  "Active": "ንቁ አባላት",
+  "Check-ins": "መግቢያ (Check-ins)",
+  "Quick Actions": "ፈጣን እርምጃዎች",
+  "Register Member": "አባል መዝግብ",
+  "Members & Check-in": "አባላት እና Check-in",
+  "Membership Plans": "የአባልነት ፓኬጆች",
+  "Trainers & Pay": "አሰልጣኞች እና ክፍያ",
+  "Reports": "ሪፖርቶች",
+  "Gym Members & Check-in": "የጂም አባላት እና Check-in",
+  "Add Member": "አባል ጨምር",
+  "Add Plan": "ፓኬጅ ጨምር",
+  "Trainers Salary & Commission": "የአሰልጣኞች ደመወዝ እና ኮሚሽን",
+  "Add Trainer": "አሰልጣኝ ጨምር",
+  "Membership & Gym Revenue Log": "የአባልነት እና የጂም ገቢ መዝገብ",
+  "Add Expense": "ወጪ መዝግብ",
+  "Recent Expenses": "የቅርብ ጊዜ ወጪዎች",
+  "Save Expense": "ወጪ አስቀምጥ",
+  "Filtered / Today": "የተጣራ / ዛሬ",
+  "All Time": "ጠቅላላ",
+  "Daily": "ዕለታዊ",
+  "Monthly": "ወርሃዊ",
+  "Yearly": "ዓመታዊ",
+  "Profit": "ትርፍ",
+  "Trainer Commissions": "የአሰልጣኞች ኮሚሽን",
+  "Cash": "ጥሬ ገንዘብ (Cash)",
+  "Transfer": "ባንክ (Transfer)",
+  "Settings": "ቅንብሮች",
+  "Gym Name": "የጂም ስም",
+  "Phone": "ስልክ ቁጥር",
+  "Save Settings": "ቅንብሮችን አስቀምጥ",
+  "Branches": "ቅርንጫፎች",
+  "Theme": "ገጽታ (Theme)",
+  "Light": "ብሩህ (Light)",
+  "Dark": "ጨለማ (Dark)",
+  "Account": "አካውንት",
+  "Sign Out": "ውጣ (Sign Out)",
+  "Switch Branch": "ቅርንጫፍ ቀይር",
+  "Member Profile": "የአባል ፕሮፋይል",
+  "Add Membership Plan": "የአባልነት ፓኬጅ ጨምር",
+  "Edit Membership Plan": "የአባልነት ፓኬጅ አስተካክል",
+  "Save Plan": "ፓኬጅ አስቀምጥ",
+  "Update Plan": "ፓኬጅ አዘምን",
+  "Edit Member": "የአባል መረጃ አስተካክል",
+  "Save Member": "አባል አስቀምጥ",
+  "Update Member": "አባል አዘምን",
+  "Pay Remaining Balance": "ቀሪ ሂሳብ ክፈል",
+  "Confirm Payment": "ክፍያ አረጋግጥ",
+  "Freeze / Edit Expiry Date": "አባልነት አቁም / ማብቂያ ቀይር",
+  "Save Expiry Date": "የማብቂያ ቀን አስቀምጥ",
+  "Add Trainer / Coach": "አሰልጣኝ ጨምር",
+  "Edit Trainer": "የአሰልጣኝ መረጃ አስተካክል",
+  "Save Trainer": "አሰልጣኝ አስቀምጥ",
+  "Update Trainer": "አሰልጣኝ አዘምን",
+  "Trainer Salary & Commission": "የአሰልጣኝ ደመወዝ እና ኮሚሽን",
+  "All": "ሁሉም",
+  "Recent": "የቅርብ ጊዜ",
+  "Date": "ቀን",
+  "Month": "ወር",
+  "Home": "መነሻ",
+  "Members": "አባላት",
+  "Plans": "ፓኬጆች",
+  "Trainers": "አሰልጣኞች",
+  "More": "ተጨማሪ",
+  "Welcome Back!": "እንኳን ደህና መጡ!",
+  "Today's Summary": "የዛሬ ማጠቃለያ",
+  "Sales": "ገቢ"
+};
+
+const GYM_DICT_EN = Object.fromEntries(Object.entries(GYM_DICT_AM).map(([en, am]) => [am, en]));
+
+const GYM_PLACEHOLDERS_AM = {
+  "Search member name, phone, plan...": "የአባል ስም፣ ስልክ፣ ፓኬጅ ፈልግ...",
+  "Search plan...": "ፓኬጅ ፈልግ...",
+  "Search trainer name or specialty...": "የአሰልጣኝ ስም ወይም ሙያ ፈልግ...",
+  "Search member, plan, trainer...": "አባል፣ ፓኬጅ፣ አሰልጣኝ ፈልግ...",
+  "Search...": "ፈልግ...",
+  "Additional details...": "ተጨማሪ ማብራሪያ...",
+  "Gym name": "የጂም ስም",
+  "New branch name...": "አዲስ የቅርንጫፍ ስም..."
+};
+const GYM_PLACEHOLDERS_EN = Object.fromEntries(Object.entries(GYM_PLACEHOLDERS_AM).map(([en, am]) => [am, en]));
+
+function applyGymLanguage(lang) {
+  const target = (lang || state.language || 'am');
+  const dict = target === 'am' ? GYM_DICT_AM : GYM_DICT_EN;
+  const phDict = target === 'am' ? GYM_PLACEHOLDERS_AM : GYM_PLACEHOLDERS_EN;
+
+  const roots = [document.getElementById('mainApp'), document.getElementById('globalModalContainer')].filter(Boolean);
+  roots.forEach(root => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) {
+      const raw = node.nodeValue;
+      if (!raw || !raw.trim()) continue;
+      const m = raw.match(/^(\s*(?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}✅❌⚠️➕✏️🗑️🔄❄️💵💳📅📆📊💸🎟️🏋️👥🏠⚙️📜🏢🎨☀️🌙🚪👤🔍]+\s*)?)(.+?)(\s*)$/u);
+      if (m) {
+        const prefix = m[1] || '';
+        const coreText = m[2].trim();
+        const suffix = m[3] || '';
+        if (dict[coreText]) {
+          node.nodeValue = prefix + dict[coreText] + suffix;
+        }
+      }
+    }
+
+    root.querySelectorAll('input[placeholder], textarea[placeholder]').forEach(inp => {
+      const ph = inp.getAttribute('placeholder') || '';
+      const hasSearchIcon = ph.startsWith('🔍');
+      const stripped = ph.replace(/^🔍\s*/, '').trim();
+      if (phDict[stripped]) {
+        inp.setAttribute('placeholder', (hasSearchIcon ? '🔍 ' : '') + phDict[stripped]);
+      }
+    });
+  });
+}
+window.applyGymLanguage = applyGymLanguage;
