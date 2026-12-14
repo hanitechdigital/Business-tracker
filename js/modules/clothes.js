@@ -117,6 +117,7 @@ export const ClothesModule = {
   navItems: [
     { id: 'panelMobileHome', label: 'Home', icon: '🏠', default: true },
     { id: 'panel2', label: 'Sell', icon: '🛒' },
+    { id: 'panelQuickSale', label: 'Quick Sale', icon: '⚡' },
     { id: 'panel3', label: 'Sales', icon: '📜' },
     { id: 'panelCustomers', label: 'Customers', icon: '👥' },
     { id: 'panel8', label: 'More', icon: '⚙️' },
@@ -138,6 +139,7 @@ export const ClothesModule = {
       <h3 style="font-size: 16px; font-weight: 800; color: var(--text-main); margin-bottom: 16px;">⚡ Quick Actions</h3>
       <div class="qa-grid">
         <div class="qa-card" onclick="switchPage('panel2', null)"><div class="qa-icon" style="background:rgba(245,158,11,0.1); color:var(--warning);">🛒</div><div class="qa-title">New Sale</div></div>
+        <div class="qa-card" onclick="switchPage('panelQuickSale', null)"><div class="qa-icon" style="background:rgba(234,179,8,0.14); color:#ca8a04;">⚡</div><div class="qa-title">Quick Sale</div></div>
         <div class="qa-card" onclick="switchPage('panel1', null)"><div class="qa-icon" style="background:rgba(59,130,246,0.1); color:var(--info);">👟</div><div class="qa-title">Clothes & Shoes</div></div>
         <div class="qa-card" onclick="switchPage('panel3', null)"><div class="qa-icon" style="background:rgba(16,185,129,0.1); color:var(--success);">📜</div><div class="qa-title">Sales</div></div>
         <div class="qa-card" onclick="switchPage('panelCustomers', null)"><div class="qa-icon" style="background:rgba(139,92,246,0.1); color:#8b5cf6;">👥</div><div class="qa-title">Customers</div></div>
@@ -158,8 +160,8 @@ export const ClothesModule = {
         <div class="pos-cart">
           <div class="pos-cart-header">
             <div id="posBranchSection" style="display:none; margin-bottom:12px;"><label class="field-label" style="margin-top:0;">🏢 Branch *</label><select id="orderBranch" style="margin-bottom:8px;"></select></div>
-            <label class="field-label" style="margin-top:0;">👤 Customer *</label>
-            <input type="text" id="orderCustomer" placeholder="Customer name (or Walk-in)" list="customerList" style="margin-bottom:8px;"><datalist id="customerList"></datalist>
+            <label class="field-label" style="margin-top:0;">👤 Customer (Optional)</label>
+            <input type="text" id="orderCustomer" placeholder="Optional (defaults to Walk-in)" list="customerList" style="margin-bottom:8px;"><datalist id="customerList"></datalist>
             <label class="field-label">📞 Phone</label><input type="text" id="orderPhone" placeholder="+251..." style="margin-bottom:8px;">
             <label class="field-label">📅 Sale Date *</label><input type="date" id="orderDate" style="margin-bottom:8px;">
             <label class="field-label">💳 Payment Type</label><select id="orderPaymentType" style="margin-bottom:8px;"><option value="cash">💵 Cash</option><option value="transfer">🏦 Transfer</option></select>
@@ -176,6 +178,46 @@ export const ClothesModule = {
         <div class="pos-products">
           <div class="pos-products-header"><input type="text" id="searchProduct" placeholder="🔍 Search item, size, color..." oninput="window.renderPOSProducts()" style="padding:12px 16px;"></div>
           <div class="pos-products-grid" id="sellProductList"></div>
+        </div>
+      </div>
+    `},
+    { id: 'panelQuickSale', html: `
+      <div class="card">
+        <div class="card-title"><span>⚡ Quick Sale</span><span style="font-size:12px; color:var(--text-muted);">Fast 1-Step Checkout</span></div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-bottom:14px;">
+          <div>
+            <label class="field-label" style="margin-top:0;">💳 Payment Type</label>
+            <select id="qsPaymentType">
+              <option value="cash">💵 Cash</option>
+              <option value="transfer">🏦 Transfer</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" style="margin-top:0;">👤 Customer (Optional)</label>
+            <input type="text" id="qsCustomer" placeholder="Walk-in (optional)" list="customerList">
+          </div>
+          <div>
+            <label class="field-label" style="margin-top:0;">📅 Date</label>
+            <input type="date" id="qsDate">
+          </div>
+        </div>
+
+        <div class="filter-bar" style="margin-bottom:12px;">
+          <input type="text" id="searchQuickSale" placeholder="🔍 Quick search item, size, color..." oninput="window.renderQuickSaleProducts()">
+        </div>
+
+        <div class="pos-products-grid" id="quickSaleProductList" style="margin-bottom:16px;"></div>
+
+        <div style="background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <span style="font-weight:700; font-size:14px;">⚡ Quick Sale Items (<span id="qsItemCount">0</span>)</span>
+            <span id="qsTotal" style="font-size:18px; font-weight:800; color:var(--primary);">0.00 ETB</span>
+          </div>
+          <div id="qsCartList" style="margin-bottom:12px;"></div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button class="btn btn-success" onclick="window.completeQuickSale()" style="flex:1; min-width:160px; margin-top:0;">⚡ Quick Sell Now</button>
+            <button class="btn btn-outline" onclick="window.clearQuickCart()" style="width:auto; margin-top:0;">🗑️ Clear</button>
+          </div>
         </div>
       </div>
     `},
@@ -340,8 +382,23 @@ export const ClothesModule = {
     window.clCustomersSearch = () => { customersPage = 1; renderCustomersList(); };
     window.clExpensesSearch = () => { expensesPage = 1; renderExpenses(); };
 
+    window.renderQuickSaleProducts = renderQuickSaleProducts;
+    window.addToQuickCart = addToQuickCart;
+    window.updateQuickCartQty = updateQuickCartQty;
+    window.removeFromQuickCart = removeFromQuickCart;
+    window.clearQuickCart = clearQuickCart;
+    window.completeQuickSale = completeQuickSale;
+
+    if (!window.__clBranchListenerAttached) {
+      window.__clBranchListenerAttached = true;
+      window.addEventListener('hy:branchChanged', () => {
+        refreshAllBranchFilteredViews();
+      });
+    }
+
     const today = todayStr();
     if (document.getElementById('orderDate')) document.getElementById('orderDate').value = today;
+    if (document.getElementById('qsDate')) document.getElementById('qsDate').value = today;
     if (document.getElementById('expDate')) document.getElementById('expDate').value = today;
     if (document.getElementById('reportDate')) document.getElementById('reportDate').value = today;
     if (document.getElementById('reportMonth')) document.getElementById('reportMonth').value = thisMonthStr();
@@ -357,6 +414,13 @@ export const ClothesModule = {
   onPageChange: (panelId) => {
     if (panelId === 'panel1') renderItemList();
     if (panelId === 'panel2') renderPOSProducts();
+    if (panelId === 'panelQuickSale') {
+      if (document.getElementById('qsDate') && !document.getElementById('qsDate').value) {
+        document.getElementById('qsDate').value = todayStr();
+      }
+      renderQuickSaleProducts();
+      renderQuickCart();
+    }
     if (panelId === 'panel3') renderOrders();
     if (panelId === 'panelCustomers') renderCustomersList();
     if (panelId === 'panel4') renderExpenses();
@@ -442,12 +506,179 @@ function formatItemLabel(item) {
   return parts.join(' • ');
 }
 
+
+function getActiveBranchFilter() {
+  try {
+    if (typeof window.hyGetSelectedBranch === 'function') {
+      const b = window.hyGetSelectedBranch();
+      if (b) return String(b).trim();
+    }
+    const stored = localStorage.getItem('hy_selected_branch_v1');
+    if (stored) return String(stored).trim();
+  } catch (e) {}
+  return 'all';
+}
+
+function matchesBranchRecord(rec, branchFilter) {
+  const sel = (branchFilter || getActiveBranchFilter() || 'all').trim();
+  if (!sel || sel.toLowerCase() === 'all') return true;
+  const recBranch = String(rec?.branch || '').trim();
+  if (!recBranch) {
+    return sel.toLowerCase() === 'main';
+  }
+  return recBranch.toLowerCase() === sel.toLowerCase();
+}
+
+function refreshAllBranchFilteredViews() {
+  updateMobileHome();
+  renderItemList();
+  renderPOSProducts();
+  renderQuickSaleProducts();
+  renderOrders();
+  renderCustomersList();
+  renderExpenses();
+  renderReports();
+}
+
+let quickCart = [];
+
+function renderQuickSaleProducts() {
+  const listEl = document.getElementById('quickSaleProductList');
+  if (!listEl) return;
+  const search = (document.getElementById('searchQuickSale')?.value || '').toLowerCase();
+  const branchFilter = getActiveBranchFilter();
+  let filtered = allItems.filter(i => matchesBranchRecord(i, branchFilter));
+  if (search) {
+    filtered = filtered.filter(i =>
+      (i.name || '').toLowerCase().includes(search) ||
+      (i.category || '').toLowerCase().includes(search) ||
+      (i.size || '').toLowerCase().includes(search) ||
+      (i.color || '').toLowerCase().includes(search)
+    );
+  }
+  if (filtered.length === 0) {
+    listEl.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:20px; color:var(--text-muted);">ምንም ምርት የለም</div>';
+    return;
+  }
+  listEl.innerHTML = filtered.sort((a, b) => a.name.localeCompare(b.name)).map(i => `
+    <div class="product-card" onclick="window.addToQuickCart('${i.id}')" style="border-left:3px solid #E6B928;">
+      <div>
+        <div class="p-name">⚡ ${esc(i.name)}</div>
+        <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${i.size ? `Size: ${esc(i.size)} • ` : ''}${i.color ? `${esc(i.color)} • ` : ''}Stock: ${i.stock ?? 0}</div>
+      </div>
+      <div class="p-price">${money(i.price)}</div>
+    </div>
+  `).join('');
+}
+
+function addToQuickCart(id) {
+  const item = allItems.find(x => x.id === id);
+  if (!item) return;
+  const existing = quickCart.find(c => c.id === id);
+  if (existing) existing.qty++;
+  else quickCart.push({ id, name: formatItemLabel(item), price: item.price, qty: 1 });
+  renderQuickCart();
+}
+
+function updateQuickCartQty(i, delta) {
+  const item = quickCart[i];
+  if (!item) return;
+  const nextQty = item.qty + delta;
+  if (nextQty <= 0) quickCart.splice(i, 1);
+  else item.qty = nextQty;
+  renderQuickCart();
+}
+
+function removeFromQuickCart(i) {
+  quickCart.splice(i, 1);
+  renderQuickCart();
+}
+
+function clearQuickCart() {
+  quickCart = [];
+  renderQuickCart();
+}
+
+function renderQuickCart() {
+  const listEl = document.getElementById('qsCartList');
+  const totalEl = document.getElementById('qsTotal');
+  const countEl = document.getElementById('qsItemCount');
+  if (!listEl) return;
+
+  if (quickCart.length === 0) {
+    listEl.innerHTML = '<div style="text-align:center; color:var(--text-muted); padding:14px 0; font-size:13px;">ምርት ይንኩ (Tap an item above to add to Quick Sale)</div>';
+    if (totalEl) totalEl.textContent = '0.00 ETB';
+    if (countEl) countEl.textContent = '0';
+    return;
+  }
+
+  let total = 0;
+  let qtySum = 0;
+  listEl.innerHTML = quickCart.map((c, i) => {
+    total += c.price * c.qty;
+    qtySum += c.qty;
+    return `<div class="cart-item"><div class="ci-info"><div class="ci-name">${esc(c.name)}</div><div class="ci-price">${money(c.price)} /pc</div></div><div class="ci-qty"><button onclick="window.updateQuickCartQty(${i}, -1)">−</button><span>${c.qty}</span><button onclick="window.updateQuickCartQty(${i}, 1)">+</button></div><div class="ci-total">${money(c.price * c.qty)}</div><div class="ci-del" onclick="window.removeFromQuickCart(${i})">✕</div></div>`;
+  }).join('');
+
+  if (totalEl) totalEl.textContent = money(total) + ' ETB';
+  if (countEl) countEl.textContent = String(qtySum);
+}
+
+async function completeQuickSale() {
+  if (quickCart.length === 0) return showToast('ቢያንስ አንድ ምርት ይምረጡ', 'error');
+  const rawCust = (document.getElementById('qsCustomer')?.value || '').trim();
+  const customer = rawCust || 'Walk-in';
+  const paymentType = document.getElementById('qsPaymentType')?.value || 'cash';
+  const saleDate = document.getElementById('qsDate')?.value || todayStr();
+  const activeBranch = getActiveBranchFilter();
+  const branch = activeBranch !== 'all' ? activeBranch : 'Main';
+
+  const total = quickCart.reduce((s, c) => s + (c.price * c.qty), 0);
+  const items = quickCart.map(c => ({ id: c.id, name: c.name, price: c.price, qty: c.qty, total: c.price * c.qty }));
+
+  try {
+    if (rawCust && !allCustomers.find(c => c.name === rawCust)) {
+      await setDoc(doc(db, 'customers', state.tenantId + '_' + rawCust), { name: rawCust, phone: '', tenantId: state.tenantId, branch, createdAt: serverTimestamp() }, { merge: true });
+    }
+    await addDoc(collection(db, 'sales'), {
+      tenantId: state.tenantId,
+      customer,
+      customerPhone: '',
+      date: saleDate,
+      items,
+      total,
+      paidAmount: total,
+      unpaidAmount: 0,
+      paymentType,
+      branch,
+      quickSale: true,
+      status: 'completed',
+      createdAt: serverTimestamp()
+    });
+
+    for (const c of quickCart) {
+      const prod = allItems.find(x => x.id === c.id);
+      if (prod && typeof prod.stock === 'number') {
+        await updateDoc(doc(db, 'products', prod.id), { stock: Math.max(0, prod.stock - c.qty) });
+      }
+    }
+
+    showToast('⚡ Quick Sale ተጠናቋል (' + money(total) + ' ETB)');
+    quickCart = [];
+    renderQuickCart();
+    if (document.getElementById('qsCustomer')) document.getElementById('qsCustomer').value = '';
+  } catch (e) {
+    showToast('❌ ስህተት: ' + e.message, 'error');
+  }
+}
+
 function updateMobileHome() {
   const today = todayStr();
-  const orderSales = allSales.filter(s => s.date === today).reduce((s, o) => s + (o.paidAmount || 0), 0);
-  const extraPayments = allPayments.filter(p => p.date === today).reduce((s, p) => s + (p.amount || 0), 0);
+  const bFilter = getActiveBranchFilter();
+  const orderSales = allSales.filter(s => s.date === today && matchesBranchRecord(s, bFilter)).reduce((s, o) => s + (o.paidAmount || 0), 0);
+  const extraPayments = allPayments.filter(p => p.date === today && matchesBranchRecord(p, bFilter)).reduce((s, p) => s + (p.amount || 0), 0);
   const todaySales = orderSales + extraPayments;
-  const todayExpenses = allExpenses.filter(e => e.date === today).reduce((s, e) => s + (e.amount || 0), 0);
+  const todayExpenses = allExpenses.filter(e => e.date === today && matchesBranchRecord(e, bFilter)).reduce((s, e) => s + (e.amount || 0), 0);
   const todayProfit = todaySales - todayExpenses;
   const el1 = document.getElementById('mobTodaySales'); if (el1) el1.textContent = money(todaySales);
   const el2 = document.getElementById('mobTodayExpenses'); if (el2) el2.textContent = money(todayExpenses);
@@ -596,7 +827,8 @@ function renderItemList() {
   const container = document.getElementById('itemListContainer');
   if (!container) return;
   const search = (document.getElementById('searchItemList')?.value || '').toLowerCase();
-  let filtered = allItems;
+  const branchFilter = getActiveBranchFilter();
+  let filtered = allItems.filter(i => matchesBranchRecord(i, branchFilter));
   if (search) {
     filtered = filtered.filter(i =>
       (i.name || '').toLowerCase().includes(search) ||
@@ -636,7 +868,8 @@ function renderPOSProducts() {
   const listEl = document.getElementById('sellProductList');
   if (!listEl) return;
   const search = (document.getElementById('searchProduct')?.value || '').toLowerCase();
-  let filtered = allItems;
+  const branchFilter = getActiveBranchFilter();
+  let filtered = allItems.filter(i => matchesBranchRecord(i, branchFilter));
   if (search) {
     filtered = filtered.filter(i =>
       (i.name || '').toLowerCase().includes(search) ||
@@ -704,22 +937,25 @@ function updateUnpaidDisplay() {
 }
 
 async function completeOrder() {
-  const customer = document.getElementById('orderCustomer').value.trim();
+  const rawCustomer = document.getElementById('orderCustomer').value.trim();
+  const customer = rawCustomer || 'Walk-in';
   const phone = document.getElementById('orderPhone').value.trim();
   const orderDate = document.getElementById('orderDate').value;
   const paid = parseFloat(document.getElementById('orderPaid').value) || 0;
   const paymentType = document.getElementById('orderPaymentType').value;
-  const branch = state.plan === 'pro' ? (document.getElementById('orderBranch')?.value || 'Main') : 'Main';
+  const activeGlobalBranch = getActiveBranchFilter();
+  const branch = activeGlobalBranch !== 'all'
+    ? activeGlobalBranch
+    : (state.plan === 'pro' ? (document.getElementById('orderBranch')?.value || 'Main') : 'Main');
 
-  if (!customer) return showToast('የደንበኛ ስም ያስፈልጋል', 'error');
   if (!orderDate) return showToast('ቀን ያስፈልጋል', 'error');
   if (cart.length === 0) return showToast('Cart ባዶ ነው', 'error');
   const total = cart.reduce((s, c) => s + (c.price * c.qty), 0);
   if (paid > total) return showToast('የተከፈለው ከጠቅላላ መብለጥ አይችልም', 'error');
 
   try {
-    if (!allCustomers.find(c => c.name === customer)) {
-      await setDoc(doc(db, 'customers', state.tenantId + '_' + customer), { name: customer, phone, tenantId: state.tenantId, createdAt: serverTimestamp() }, { merge: true });
+    if (rawCustomer && !allCustomers.find(c => c.name === rawCustomer)) {
+      await setDoc(doc(db, 'customers', state.tenantId + '_' + rawCustomer), { name: rawCustomer, phone, tenantId: state.tenantId, branch, createdAt: serverTimestamp() }, { merge: true });
     }
     const items = cart.map(c => ({ id: c.id, name: c.name, price: c.price, qty: c.qty, total: c.price * c.qty }));
     await addDoc(collection(db, 'sales'), { tenantId: state.tenantId, customer, customerPhone: phone, date: orderDate, items, total, paidAmount: paid, unpaidAmount: total - paid, paymentType, branch, status: 'completed', createdAt: serverTimestamp() });
@@ -763,8 +999,9 @@ function renderOrders() {
   if (!el) return;
   const search = (document.getElementById('searchOrders')?.value || '').toLowerCase();
   let filtered = [...allSales];
-  const branchFilter = state.plan === 'pro' ? (document.getElementById('orderBranchFilter')?.value || 'all') : 'all';
-  if (branchFilter !== 'all') filtered = filtered.filter(o => o.branch === branchFilter);
+  const activeB = getActiveBranchFilter();
+  const branchFilter = activeB !== 'all' ? activeB : (state.plan === 'pro' ? (document.getElementById('orderBranchFilter')?.value || 'all') : 'all');
+  if (branchFilter !== 'all') filtered = filtered.filter(o => matchesBranchRecord(o, branchFilter));
   if (orderDateFilter === 'recent') {
     const today = todayStr();
     const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
@@ -827,7 +1064,8 @@ function renderCustomersList() {
   const el = document.getElementById('customersListContainer');
   if (!el) return;
   const search = (document.getElementById('searchCustomers')?.value || '').toLowerCase();
-  const branchFilter = state.plan === 'pro' ? (document.getElementById('customerBranchFilter')?.value || 'all') : 'all';
+  const activeCustB = getActiveBranchFilter();
+  const branchFilter = activeCustB !== 'all' ? activeCustB : (state.plan === 'pro' ? (document.getElementById('customerBranchFilter')?.value || 'all') : 'all');
   const map = {};
   allCustomers.forEach(c => { map[c.name] = { name: c.name, phone: c.phone || '', id: c.id }; });
   allSales.forEach(s => { if (!s.customer) return; if (!map[s.customer]) map[s.customer] = { name: s.customer, phone: s.customerPhone || '', id: null }; });
@@ -1012,7 +1250,8 @@ function renderExpenses() {
   const el = document.getElementById('expenseList');
   if (!el) return;
   const search = (document.getElementById('searchExpense')?.value || '').toLowerCase();
-  let filtered = [...allExpenses];
+  const bFilter = getActiveBranchFilter();
+  let filtered = allExpenses.filter(e => matchesBranchRecord(e, bFilter));
   if (expenseDateFilter === 'recent') {
     const today = todayStr();
     filtered = filtered.filter(e => e.date === today);
@@ -1027,7 +1266,7 @@ function renderExpenses() {
   filtered.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
 
   const filteredTotal = filtered.reduce((s, e) => s + (e.amount || 0), 0);
-  const allTotal = allExpenses.reduce((s, e) => s + (e.amount || 0), 0);
+  const allTotal = allExpenses.filter(e => matchesBranchRecord(e, bFilter)).reduce((s, e) => s + (e.amount || 0), 0);
   if (document.getElementById('expMonthTotal')) document.getElementById('expMonthTotal').textContent = money(filteredTotal);
   if (document.getElementById('expAllTotal')) document.getElementById('expAllTotal').textContent = money(allTotal);
 
@@ -1067,10 +1306,11 @@ function renderReports() {
   else if (reportType === 'monthly') { prefix = document.getElementById('reportMonth').value || thisMonthStr(); label = `Monthly (${prefix})`; }
   else { prefix = document.getElementById('reportYear').value || thisYearStr(); label = `Yearly (${prefix})`; }
 
-  const branchFilter = state.plan === 'pro' ? (document.getElementById('reportBranch')?.value || 'all') : 'all';
+  const activeRepB = getActiveBranchFilter();
+  const branchFilter = activeRepB !== 'all' ? activeRepB : (state.plan === 'pro' ? (document.getElementById('reportBranch')?.value || 'all') : 'all');
   let periodSales = allSales.filter(o => (o.date || '').startsWith(prefix));
   let periodExpenses = allExpenses.filter(e => (e.date || '').startsWith(prefix));
-  if (branchFilter !== 'all') { periodSales = periodSales.filter(o => o.branch === branchFilter); periodExpenses = periodExpenses.filter(e => e.branch === branchFilter); }
+  if (branchFilter !== 'all') { periodSales = periodSales.filter(o => matchesBranchRecord(o, branchFilter)); periodExpenses = periodExpenses.filter(e => matchesBranchRecord(e, branchFilter)); }
 
   const revenue = periodSales.reduce((s, o) => s + (o.paidAmount || 0), 0);
   const expenses = periodExpenses.reduce((s, e) => s + (e.amount || 0), 0);
