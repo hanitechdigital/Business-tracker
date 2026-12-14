@@ -799,6 +799,7 @@ function updateMobileHome() {
   const el2 = document.getElementById('mobTodayExpenses'); if (el2) el2.textContent = money(todayExpenses);
   const el3 = document.getElementById('mobActiveMembers'); if (el3) el3.textContent = String(activeCount);
   const el4 = document.getElementById('mobTodayCheckIns'); if (el4) el4.textContent = String(todayCheckIns);
+  const tChk = document.getElementById('hyTileCheckIns'); if (tChk) tChk.textContent = String(todayCheckIns);
 }
 
 function renderBranchSettings() {
@@ -2171,7 +2172,8 @@ const GYM_DICT_AM = {
   "More": "ተጨማሪ",
   "Welcome Back!": "እንኳን ደህና መጡ!",
   "Today's Summary": "የዛሬ ማጠቃለያ",
-  "Sales": "ገቢ"
+  "Sales": "ገቢ",
+  "Today Check-in": "የዛሬ Check-in"
 };
 
 const GYM_DICT_EN = Object.fromEntries(Object.entries(GYM_DICT_AM).map(([en, am]) => [am, en]));
