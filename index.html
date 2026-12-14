@@ -14,13 +14,13 @@
 <link rel="stylesheet" href="css/theme.css">
 
 <style id="hyCheckInSummaryFixStyle">
-  #hySummarySummaryCard .hy-summary-tiles {
+  body[data-module="gym"] #hySummarySummaryCard .hy-summary-tiles {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 10px;
   }
   @media (min-width: 640px) {
-    #hySummarySummaryCard .hy-summary-tiles {
+    body[data-module="gym"] #hySummarySummaryCard .hy-summary-tiles {
       grid-template-columns: repeat(4, 1fr);
     }
   }
@@ -340,7 +340,8 @@
       if (nameEl) nameEl.textContent = displayName;
     }
 
-    // 2. Summary Card (3 tiles: Total Income / Sales, Total Expense, Balance / Profit)
+    // 2. Summary Card (3 tiles by default; 4th Check-in tile ONLY for Gym)
+    const isGymModule = document.body.getAttribute('data-module') === 'gym' || !!document.getElementById('mobTodayCheckIns');
     const nums = extractNumbersFromMobileHome();
     let sumCard = document.getElementById('hySummarySummaryCard');
     if (!sumCard && nums) {
@@ -368,11 +369,13 @@
             '<div class="hy-stat-val" id="hyTileBalance">' + nums.balance + '</div>' +
             '<div class="hy-stat-lbl">Profit</div>' +
           '</div>' +
-          '<div class="hy-stat-tile">' +
-            '<div class="hy-stat-icon">🏋️</div>' +
-            '<div class="hy-stat-val" id="hyTileCheckIns">0</div>' +
-            '<div class="hy-stat-lbl">Today Check-in</div>' +
-          '</div>' +
+          (isGymModule
+            ? '<div class="hy-stat-tile" id="hyCheckInStatTile">' +
+                '<div class="hy-stat-icon">🏋️</div>' +
+                '<div class="hy-stat-val" id="hyTileCheckIns">0</div>' +
+                '<div class="hy-stat-lbl">Today Check-in</div>' +
+              '</div>'
+            : '') +
         '</div>';
       banner.insertAdjacentElement('afterend', sumCard);
     } else if (sumCard && nums) {
@@ -382,9 +385,26 @@
       if (tInc) tInc.textContent = nums.income;
       if (tExp) tExp.textContent = nums.expense;
       if (tBal) tBal.textContent = nums.balance;
-      const tChk = document.getElementById('hyTileCheckIns');
-      const mChk = document.getElementById('mobTodayCheckIns');
-      if (tChk && mChk) tChk.textContent = (mChk.textContent || '0').trim();
+
+      const tilesWrap = sumCard.querySelector('.hy-summary-tiles');
+      let chkTile = document.getElementById('hyCheckInStatTile');
+      if (isGymModule) {
+        if (!chkTile && tilesWrap) {
+          chkTile = document.createElement('div');
+          chkTile.id = 'hyCheckInStatTile';
+          chkTile.className = 'hy-stat-tile';
+          chkTile.innerHTML =
+            '<div class="hy-stat-icon">🏋️</div>' +
+            '<div class="hy-stat-val" id="hyTileCheckIns">0</div>' +
+            '<div class="hy-stat-lbl">Today Check-in</div>';
+          tilesWrap.appendChild(chkTile);
+        }
+        const tChk = document.getElementById('hyTileCheckIns');
+        const mChk = document.getElementById('mobTodayCheckIns');
+        if (tChk && mChk) tChk.textContent = (mChk.textContent || '0').trim();
+      } else if (chkTile) {
+        chkTile.remove();
+      }
     }
 
     // Keep legacy summary hidden only when the enhanced summary card is synced
@@ -693,6 +713,272 @@
   window.addEventListener('appinstalled', function() {
     deferredPrompt = null;
     if (bar) bar.classList.remove('show');
+  });
+})();
+</script>
+
+
+<!-- GLOBAL TOP BRANCH SWITCHER FOR ALL MODULES -->
+<style id="hyGlobalBranchSwitcherStyle">
+  #hyGlobalBranchModal {
+    position: fixed;
+    inset: 0;
+    z-index: 999998;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(3px);
+  }
+  #hyGlobalBranchModal.open {
+    display: flex;
+  }
+  .hy-gb-card {
+    width: 100%;
+    max-width: 340px;
+    background: var(--card-bg, #ffffff);
+    color: var(--text-main, #0f172a);
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 16px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+    overflow: hidden;
+  }
+  .hy-gb-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border, #e2e8f0);
+    font-weight: 800;
+    font-size: 14px;
+  }
+  .hy-gb-close {
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 2px 6px;
+  }
+  .hy-gb-body {
+    padding: 12px 14px 16px;
+  }
+  .hy-gb-note {
+    font-size: 12px;
+    color: var(--text-muted, #64748b);
+    margin-bottom: 10px;
+  }
+  .hy-gb-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .hy-gb-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border, #cbd5e1);
+    background: var(--bg, #f8fafc);
+    color: var(--text-main, #0f172a);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+  }
+  .hy-gb-item.active {
+    border-color: #E6B928;
+    background: rgba(230, 185, 40, 0.16);
+    font-weight: 800;
+  }
+  .hy-gb-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    background: rgba(230, 185, 40, 0.18);
+    color: #926c06;
+    border: 1px solid rgba(230, 185, 40, 0.45);
+    cursor: pointer;
+    vertical-align: middle;
+  }
+  body.dark-mode .hy-gb-pill {
+    color: #FCD23A;
+  }
+</style>
+
+<div id="hyGlobalBranchModal" onclick="if(event.target===this) window.hyCloseGlobalBranchModal()">
+  <div class="hy-gb-card">
+    <div class="hy-gb-head">
+      <span id="hyGbTitle">🏢 Switch Branch</span>
+      <button type="button" class="hy-gb-close" onclick="window.hyCloseGlobalBranchModal()">×</button>
+    </div>
+    <div class="hy-gb-body">
+      <div class="hy-gb-note" id="hyGbNote">ቅርንጫፍ ሲመርጡ የዘርፉ መረጃዎች በተመረጠው ቅርንጫፍ ይጣራሉ።</div>
+      <div class="hy-gb-list" id="hyGbList"></div>
+    </div>
+  </div>
+</div>
+
+<script id="hyGlobalBranchSwitcherScript">
+(function() {
+  const STORAGE_KEY = 'hy_selected_branch_v1';
+
+  function getStoredBranch() {
+    try {
+      return localStorage.getItem(STORAGE_KEY) || 'all';
+    } catch (e) {
+      return 'all';
+    }
+  }
+
+  function setStoredBranch(val) {
+    try {
+      localStorage.setItem(STORAGE_KEY, val || 'all');
+    } catch (e) {}
+  }
+
+  window.hyGetSelectedBranch = getStoredBranch;
+
+  function collectBranchNames() {
+    const names = new Set();
+    const tenant = window.state?.tenantData || {};
+    if (Array.isArray(tenant.branches)) {
+      tenant.branches.forEach(b => {
+        if (typeof b === 'string' && b.trim()) names.add(b.trim());
+        else if (b && b.name) names.add(String(b.name).trim());
+      });
+    }
+    document.querySelectorAll('#branchesList div, select[id*="branch" i] option, select[id*="Branch" i] option').forEach(el => {
+      const txt = (el.textContent || el.value || '').replace(/^🏢\s*/, '').trim();
+      if (txt && !/^all/i.test(txt) && !/^ሁሉም/i.test(txt) && !/^select/i.test(txt)) {
+        names.add(txt);
+      }
+    });
+    if (names.size === 0) names.add('Main');
+    return Array.from(names);
+  }
+
+  function renderGlobalBranchList() {
+    const listEl = document.getElementById('hyGbList');
+    if (!listEl) return;
+    const current = getStoredBranch();
+    const branches = collectBranchNames();
+    const isAm = (window.state?.language || 'am') === 'am';
+
+    const options = [
+      { key: 'all', label: isAm ? '📊 ሁሉም ቅርንጫፎች (All Branches)' : '📊 All Branches' },
+      ...branches.map(b => ({ key: b, label: '🏢 ' + b }))
+    ];
+
+    listEl.innerHTML = options.map(opt => {
+      const active = current === opt.key;
+      return '<button type="button" class="hy-gb-item ' + (active ? 'active' : '') + '" onclick="window.hySelectGlobalBranch(\'' + String(opt.key).replace(/'/g, "\\'") + '\')">' +
+        '<span>' + opt.label + '</span>' +
+        '<span>' + (active ? '✅' : '') + '</span>' +
+      '</button>';
+    }).join('');
+  }
+
+  function syncBranchSelectsAndPill(selected) {
+    const isAm = (window.state?.language || 'am') === 'am';
+    const labelText = selected === 'all'
+      ? (isAm ? 'ሁሉም ቅርንጫፍ' : 'All Branches')
+      : selected;
+
+    const roleBadge = document.getElementById('hdrRoleBadge');
+    let pill = document.getElementById('hyHeaderBranchPill');
+    if (!pill && roleBadge && roleBadge.parentNode) {
+      pill = document.createElement('button');
+      pill.type = 'button';
+      pill.id = 'hyHeaderBranchPill';
+      pill.className = 'hy-gb-pill';
+      pill.onclick = function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.hyOpenGlobalBranchModal();
+      };
+      roleBadge.insertAdjacentElement('afterend', pill);
+    }
+    if (pill) {
+      pill.innerHTML = '🏢 <span>' + labelText + '</span> ▾';
+    }
+
+    document.querySelectorAll('select[id*="branch" i], select[id*="Branch" i]').forEach(sel => {
+      if (sel.id === 'newBranchName') return;
+      const targetVal = selected === 'all' ? 'all' : selected;
+      const hasOption = Array.from(sel.options).some(o => o.value === targetVal || o.textContent.trim() === targetVal);
+      if (hasOption && sel.value !== targetVal) {
+        sel.value = targetVal;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+  }
+
+  window.hyOpenGlobalBranchModal = function() {
+    if (typeof window.openGymBranchPopover === 'function' && document.body.getAttribute('data-module') === 'gym') {
+      window.openGymBranchPopover();
+      return;
+    }
+    renderGlobalBranchList();
+    const modal = document.getElementById('hyGlobalBranchModal');
+    if (modal) modal.classList.add('open');
+  };
+
+  window.hyCloseGlobalBranchModal = function() {
+    const modal = document.getElementById('hyGlobalBranchModal');
+    if (modal) modal.classList.remove('open');
+  };
+
+  window.hySelectGlobalBranch = function(branchKey) {
+    setStoredBranch(branchKey || 'all');
+    syncBranchSelectsAndPill(branchKey || 'all');
+    renderGlobalBranchList();
+    window.hyCloseGlobalBranchModal();
+
+    if (typeof window.selectGymBranch === 'function' && document.body.getAttribute('data-module') === 'gym') {
+      window.selectGymBranch(branchKey || 'all');
+    }
+
+    window.dispatchEvent(new CustomEvent('hy:branchChanged', { detail: { branch: branchKey || 'all' } }));
+  };
+
+  window.handleHamburgerBranchSwitch = function(e) {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    window.hyOpenGlobalBranchModal();
+  };
+
+  document.addEventListener('click', function(e) {
+    const btn = e.target.closest('header button, .top-bar button, .app-header button, #hdrHamburgerBtn, [id*="hamburger" i], [id*="menuBtn" i], [title*="Menu" i], [title*="Branch" i]');
+    if (!btn) return;
+    if (btn.id === 'hdrThemeBtn' || btn.getAttribute('onclick')?.includes('logout') || btn.closest('.modern-mobile-menu')) return;
+
+    const txt = (btn.textContent || '').trim();
+    const title = (btn.getAttribute('title') || '').toLowerCase();
+    const id = (btn.id || '').toLowerCase();
+
+    if (txt === '☰' || txt === '⋮' || id.includes('hamburger') || title.includes('branch') || title.includes('menu')) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      window.hyOpenGlobalBranchModal();
+    }
+  }, true);
+
+  window.addEventListener('DOMContentLoaded', function() {
+    syncBranchSelectsAndPill(getStoredBranch());
+    setTimeout(() => syncBranchSelectsAndPill(getStoredBranch()), 700);
   });
 })();
 </script>
