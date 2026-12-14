@@ -16,7 +16,7 @@ let allSales = [];
 let allExpenses = [];
 let allTrainers = [];
 
-let selectedBranch = 'all'; // በ 3 ሰረዝ (☰) ሜኑ የሚመረጥ ቅርንጫፍ
+let selectedBranch = 'all'; // በላይኛው ሶስት ነጠብጣብ (⋮) የሚመረጥ ቅርንጫፍ
 
 let editingPlanId = null;
 let editingMemberId = null;
@@ -42,36 +42,17 @@ const MEMBER_PAY_MODAL_ID = 'gymMemberPayModal';
 const MEMBER_FREEZE_MODAL_ID = 'gymMemberFreezeModal';
 const TRAINER_MODAL_ID = 'gymTrainerModal';
 const TRAINER_PROFILE_MODAL_ID = 'gymTrainerProfileModal';
-const GYM_DRAWER_ID = 'gymSideDrawer';
+const BRANCH_POPOVER_ID = 'gymBranchSwitchPopover';
 
 const GYM_MODALS_HTML = `
-<!-- ☰ Side Drawer with Branch Selection -->
-<div class="modal-overlay" id="${GYM_DRAWER_ID}" onclick="if(event.target===this) window.closeGymDrawer()">
-  <div class="modal-content" style="max-width:340px; margin-left:auto; margin-right:0; height:100%; max-height:100vh; border-radius:16px 0 0 16px; display:flex; flex-direction:column;">
+<!-- ⋮ Branch Switch Popover -->
+<div class="modal-overlay" id="${BRANCH_POPOVER_ID}" onclick="if(event.target===this) window.closeGymBranchPopover()">
+  <div class="modal-content" style="max-width:320px;">
     <div class="modal-header">
-      <h3>☰ Menu & Branch</h3>
-      <button class="modal-close" onclick="window.closeGymDrawer()">×</button>
+      <h3>⋮ Switch Branch</h3>
+      <button class="modal-close" onclick="window.closeGymBranchPopover()">×</button>
     </div>
-    <div class="modal-body" style="flex:1; overflow-y:auto;">
-      <div id="gymDrawerBranchSection" style="background:var(--bg); border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:16px; display:none;">
-        <label class="field-label" style="margin-top:0;">🏢 Active Branch Filter</label>
-        <select id="gymDrawerBranchSelect" onchange="window.onDrawerBranchChange(this.value)" style="margin-top:6px;">
-          <option value="all">📊 All Branches</option>
-        </select>
-        <div id="gymDrawerBranchHint" style="font-size:11px; color:var(--text-muted); margin-top:6px;"></div>
-      </div>
-
-      <div style="display:flex; flex-direction:column; gap:8px;">
-        <button class="btn btn-outline" style="justify-content:flex-start; margin-top:0;" onclick="window.closeGymDrawer(); switchPage('panelMobileHome', null)">🏠 Home</button>
-        <button class="btn btn-outline" style="justify-content:flex-start; margin-top:0;" onclick="window.closeGymDrawer(); switchPage('panelMembers', null)">👥 Members & Check-in</button>
-        <button class="btn btn-outline" style="justify-content:flex-start; margin-top:0;" onclick="window.closeGymDrawer(); switchPage('panelPlans', null)">🎟️ Membership Plans</button>
-        <button class="btn btn-outline" style="justify-content:flex-start; margin-top:0;" onclick="window.closeGymDrawer(); switchPage('panelTrainers', null)">🏋️ Trainers & Pay</button>
-        <button class="btn btn-outline" style="justify-content:flex-start; margin-top:0;" onclick="window.closeGymDrawer(); switchPage('panelSales', null)">📜 Revenue Log</button>
-        <button class="btn btn-outline" style="justify-content:flex-start; margin-top:0;" onclick="window.closeGymDrawer(); switchPage('panel4', null)">💸 Expenses</button>
-        <button class="btn btn-outline" style="justify-content:flex-start; margin-top:0;" onclick="window.closeGymDrawer(); switchPage('panel6', null)">📊 Reports</button>
-        <button class="btn btn-outline" style="justify-content:flex-start; margin-top:0;" onclick="window.closeGymDrawer(); switchPage('panel8', null)">⚙️ Settings</button>
-      </div>
-    </div>
+    <div class="modal-body" id="gymBranchSwitchList"></div>
   </div>
 </div>
 
@@ -258,10 +239,7 @@ export const GymModule = {
   panels: [
     { id: 'panelMobileHome', html: `
       <div class="mobile-summary-card">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:16px;">
-          <div style="font-size: 13px; font-weight: 700; opacity: 0.9;">📅 Today's Gym Summary <span id="gymActiveBranchBadge" style="font-size:11px; opacity:0.85;"></span></div>
-          <button onclick="window.openGymDrawer()" style="background:rgba(255,255,255,0.16); color:#fff; border:1px solid rgba(255,255,255,0.25); border-radius:8px; padding:4px 10px; font-size:12px; font-weight:700; cursor:pointer;">☰ Branch / Menu</button>
-        </div>
+        <div style="font-size: 13px; font-weight: 700; margin-bottom: 16px; opacity: 0.9;">📅 Today's Gym Summary <span id="gymActiveBranchBadge" style="font-size:11px; opacity:0.85;"></span></div>
         <div class="mobile-summary-row" style="grid-template-columns: repeat(4, 1fr);">
           <div class="mobile-summary-item"><div class="lbl">Revenue</div><div class="val green" id="mobTodaySales">0.00</div></div>
           <div class="mobile-summary-item"><div class="lbl">Expenses</div><div class="val red" id="mobTodayExpenses">0.00</div></div>
@@ -433,26 +411,17 @@ export const GymModule = {
         !document.getElementById(MEMBER_FREEZE_MODAL_ID) ||
         !document.getElementById(TRAINER_MODAL_ID) ||
         !document.getElementById(TRAINER_PROFILE_MODAL_ID) ||
-        !document.getElementById(GYM_DRAWER_ID)
+        !document.getElementById(BRANCH_POPOVER_ID)
       ) {
         modalHost.insertAdjacentHTML('beforeend', GYM_MODALS_HTML);
       }
     }
 
-    // ነባር የላይኛው 3 ሰረዝ (☰) ቁልፍ ካለ ከ Drawer ጋር ማያያዝ
-    const headerMenuBtn = document.querySelector('.hamburger-btn, .menu-btn, [data-menu-toggle], #menuToggleBtn');
-    if (headerMenuBtn && !headerMenuBtn.dataset.gymDrawerBound) {
-      headerMenuBtn.dataset.gymDrawerBound = '1';
-      headerMenuBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openGymDrawer();
-      });
-    }
+    bindTopThreeDotsBranchSwitch();
 
-    window.openGymDrawer = openGymDrawer;
-    window.closeGymDrawer = closeGymDrawer;
-    window.onDrawerBranchChange = onDrawerBranchChange;
+    window.openGymBranchPopover = openGymBranchPopover;
+    window.closeGymBranchPopover = closeGymBranchPopover;
+    window.selectGymBranch = selectGymBranch;
 
     window.openGymPlanModal = openGymPlanModal;
     window.closeGymPlanModal = closeGymPlanModal;
@@ -527,6 +496,7 @@ export const GymModule = {
   },
 
   onPageChange: (panelId) => {
+    bindTopThreeDotsBranchSwitch();
     if (panelId === 'panelMembers') renderGymMembers();
     if (panelId === 'panelPlans') renderGymPlans();
     if (panelId === 'panelTrainers') renderGymTrainers();
@@ -551,7 +521,7 @@ export const GymModule = {
     document.getElementById(MEMBER_FREEZE_MODAL_ID)?.remove();
     document.getElementById(TRAINER_MODAL_ID)?.remove();
     document.getElementById(TRAINER_PROFILE_MODAL_ID)?.remove();
-    document.getElementById(GYM_DRAWER_ID)?.remove();
+    document.getElementById(BRANCH_POPOVER_ID)?.remove();
 
     allBranches = []; allPlans = []; allMembers = []; allSales = []; allExpenses = []; allTrainers = [];
     selectedBranch = 'all';
@@ -561,7 +531,7 @@ export const GymModule = {
     memberStatusFilter = 'all'; saleDateFilter = 'recent'; expenseDateFilter = 'recent'; reportType = 'daily';
 
     const fnNames = [
-      'openGymDrawer', 'closeGymDrawer', 'onDrawerBranchChange',
+      'openGymBranchPopover', 'closeGymBranchPopover', 'selectGymBranch',
       'openGymPlanModal', 'closeGymPlanModal', 'saveGymPlan', 'deleteGymPlan', 'renderGymPlans',
       'openGymMemberModal', 'closeGymMemberModal', 'openGymMemberPayModal', 'closeGymMemberPayModal',
       'submitGymMemberBalancePay', 'openGymMemberFreezeModal', 'closeGymMemberFreezeModal',
@@ -589,8 +559,12 @@ async function loadAllData(appState) {
 
   unsubBranches = onSnapshot(query(collection(db, 'branches'), where('tenantId', '==', tenantId)), snap => {
     allBranches = []; snap.forEach(d => allBranches.push({ id: d.id, ...d.data() }));
+    if (selectedBranch !== 'all' && !allBranches.some(b => b.name === selectedBranch)) {
+      selectedBranch = 'all';
+    }
     renderBranchSettings();
-    syncDrawerBranchUI();
+    updateBranchBadge();
+    renderGymBranchSwitchList();
   });
   unsubPlans = onSnapshot(query(collection(db, 'products'), where('tenantId', '==', tenantId)), snap => {
     allPlans = []; snap.forEach(d => allPlans.push({ id: d.id, ...d.data() }));
@@ -632,7 +606,7 @@ async function loadAllData(appState) {
 }
 
 // ═══════════════════════════════════════════
-// 🧠 HELPERS & 3-LINE (☰) BRANCH SELECTION
+// 🧠 HELPERS & TOP THREE-DOTS (⋮) BRANCH SWITCH
 // ═══════════════════════════════════════════
 function getActiveBranchName() {
   if (state.plan !== 'pro' || allBranches.length === 0) return 'Main';
@@ -644,47 +618,83 @@ function matchesBranchFilter(itemBranch) {
   return (itemBranch || 'Main') === selectedBranch;
 }
 
-function syncDrawerBranchUI() {
-  const hasBranches = state.plan === 'pro' && allBranches.length > 0;
-  const section = document.getElementById('gymDrawerBranchSection');
-  const select = document.getElementById('gymDrawerBranchSelect');
-  const hint = document.getElementById('gymDrawerBranchHint');
+function bindTopThreeDotsBranchSwitch() {
+  const candidates = Array.from(document.querySelectorAll('header button, .top-bar button, .app-header button, button, [role="button"]'));
+  const dotsBtn = candidates.find(el => {
+    if (el.closest(`#${BRANCH_POPOVER_ID}`) || el.classList.contains('modal-close')) return false;
+    const txt = (el.textContent || '').trim();
+    const aria = (el.getAttribute('aria-label') || '').toLowerCase();
+    const id = (el.id || '').toLowerCase();
+    const cls = (el.className || '').toLowerCase();
+    return (
+      txt === '⋮' || txt === '•••' || txt === '...' ||
+      aria.includes('more') || aria.includes('option') || aria.includes('branch') ||
+      id.includes('more') || id.includes('dots') ||
+      cls.includes('more-btn') || cls.includes('dots-btn') || cls.includes('options-btn')
+    );
+  });
+
+  if (dotsBtn && !dotsBtn.dataset.gymDotsBound) {
+    dotsBtn.dataset.gymDotsBound = '1';
+    dotsBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openGymBranchPopover();
+    }, true);
+  }
+}
+
+function renderGymBranchSwitchList() {
+  const listEl = document.getElementById('gymBranchSwitchList');
+  if (!listEl) return;
+
+  const branchOptions = [{ name: 'all', label: '📊 All Branches' }]
+    .concat(allBranches.map(b => ({ name: b.name, label: `🏢 ${b.name}` })));
+
+  if (allBranches.length === 0) {
+    branchOptions.push({ name: 'Main', label: '🏢 Main' });
+  }
+
+  listEl.innerHTML = `
+    <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">
+      ቅርንጫፍ ሲመርጡ የጂም መረጃዎች በሙሉ ይቀየራሉ።
+    </div>
+    <div style="display:flex; flex-direction:column; gap:8px;">
+      ${branchOptions.map(opt => {
+        const active = selectedBranch === opt.name;
+        return `
+          <button type="button" onclick="window.selectGymBranch('${escJs(opt.name)}')"
+            style="display:flex; justify-content:space-between; align-items:center; width:100%; padding:10px 12px; border-radius:10px; border:1px solid ${active ? 'var(--primary)' : 'var(--border)'}; background:${active ? 'rgba(59,130,246,0.12)' : 'var(--bg)'}; color:var(--text-main); font-weight:${active ? '800' : '600'}; cursor:pointer; text-align:left;">
+            <span>${esc(opt.label)}</span>
+            <span>${active ? '✅' : ''}</span>
+          </button>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+function updateBranchBadge() {
   const badge = document.getElementById('gymActiveBranchBadge');
-
-  if (section) section.style.display = hasBranches ? 'block' : 'none';
-  if (select && hasBranches) {
-    if (selectedBranch !== 'all' && !allBranches.some(b => b.name === selectedBranch)) {
-      selectedBranch = 'all';
-    }
-    select.innerHTML = `<option value="all">📊 All Branches</option>` +
-      allBranches.map(b => `<option value="${esc(b.name)}">${esc(b.name)}</option>`).join('');
-    select.value = selectedBranch;
-  }
-  if (hint) {
-    hint.textContent = selectedBranch === 'all'
-      ? `ሁሉም ቅርንጫፎች እየታዩ ነው። አዲስ ሲመዘገብ "${getActiveBranchName()}" ይያዛል።`
-      : `አሁን የተመረጠው ቅርንጫፍ: "${selectedBranch}"`;
-  }
-  if (badge) {
-    badge.textContent = hasBranches
-      ? `• ${selectedBranch === 'all' ? 'All Branches' : selectedBranch}`
-      : '';
-  }
+  if (!badge) return;
+  const showBranch = state.plan === 'pro' && allBranches.length > 0;
+  badge.textContent = showBranch ? `• ${selectedBranch === 'all' ? 'All Branches' : selectedBranch}` : '';
 }
 
-function openGymDrawer() {
-  syncDrawerBranchUI();
-  document.getElementById(GYM_DRAWER_ID)?.classList.add('open');
+function openGymBranchPopover() {
+  renderGymBranchSwitchList();
+  document.getElementById(BRANCH_POPOVER_ID)?.classList.add('open');
 }
 
-function closeGymDrawer() {
-  document.getElementById(GYM_DRAWER_ID)?.classList.remove('open');
+function closeGymBranchPopover() {
+  document.getElementById(BRANCH_POPOVER_ID)?.classList.remove('open');
 }
 
-function onDrawerBranchChange(val) {
-  selectedBranch = val || 'all';
+function selectGymBranch(branchName) {
+  selectedBranch = branchName || 'all';
   membersPage = 1; trainersPage = 1; salesPage = 1; expensesPage = 1;
-  syncDrawerBranchUI();
+  updateBranchBadge();
+  renderGymBranchSwitchList();
   renderGymMembers();
   renderGymTrainers();
   renderGymSales();
@@ -692,6 +702,7 @@ function onDrawerBranchChange(val) {
   renderReports();
   updateMobileHome();
   if (currentTrainerId) showGymTrainerProfile(currentTrainerId);
+  closeGymBranchPopover();
   showToast(`🏢 Branch: ${selectedBranch === 'all' ? 'All Branches' : selectedBranch}`);
 }
 
@@ -730,6 +741,7 @@ function updateMobileHome() {
   const activeCount = allMembers.filter(m => matchesBranchFilter(m.branch) && getMemberStatus(m).key !== 'expired').length;
   const todayCheckIns = allMembers.filter(m => matchesBranchFilter(m.branch) && m.lastCheckIn === today).length;
 
+  updateBranchBadge();
   const el1 = document.getElementById('mobTodaySales'); if (el1) el1.textContent = money(todaySales);
   const el2 = document.getElementById('mobTodayExpenses'); if (el2) el2.textContent = money(todayExpenses);
   const el3 = document.getElementById('mobActiveMembers'); if (el3) el3.textContent = String(activeCount);
@@ -1044,7 +1056,6 @@ async function submitGymMemberBalancePay() {
   }
 }
 
-// ❄️ Freeze / Expiry Edit Modal Functions
 function openGymMemberFreezeModal(memberId) {
   const m = allMembers.find(x => x.id === memberId);
   if (!m) return;
