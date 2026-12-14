@@ -207,7 +207,6 @@ async function loadUserAndTenant(user) {
     
     const userInitialEl = document.getElementById('hdrUserInitial');
     if (userInitialEl) {
-      // ምስል (img) ካለው አይነካው፣ አለበለዚያ የፊደል ፊት ለፊት አሳይ
       if (!userInitialEl.querySelector('img')) {
         userInitialEl.textContent = (user.email || 'U').charAt(0).toUpperCase();
       }
@@ -236,7 +235,6 @@ async function loadUserAndTenant(user) {
     document.getElementById('blockScreen').classList.add('hidden');
     await mountModule(module);
     
-    // Splash ጠፍቶ መተግበሪያው እንዲታይ
     const splash = document.getElementById('splashScreen');
     if (splash) splash.classList.add('fade-out');
 
@@ -285,9 +283,29 @@ async function mountModule(module) {
     </div>
   `).join('');
 
-  // 2. የሞባይል የታችኛው ማውጫ (Mobile Bottom Nav) - እንዳለ ይቆያል (አይነካም)
+  // 2. የሞባይል የታችኛው ማውጫ (Mobile Bottom Nav) - 5 ዋና ቁልፎች (በ Quick Actions ያሉትን ደግሞ ቀይሮ Settings/More ማካተት)
   const mobileNav = document.getElementById('mobileBottomNav');
-  const mobileItems = visibleNav.slice(0, 5);
+  const defaultNav = visibleNav.find(i => i.default) || visibleNav[0];
+  const settingsNav = visibleNav.find(i => isMoreItem(i)) || { id: 'panel8', label: 'Settings', icon: '⚙️' };
+  const candidatePool = visibleNav.filter(i => i.id !== defaultNav?.id && i.id !== settingsNav?.id);
+
+  // በ Quick Actions ውስጥ ያሉትን (በ Home panel ላይ የሚታዩትን) ለይቶ ለመቀየር
+  const homePanelHtml = (module.panels || []).find(p => p.id === 'panelMobileHome')?.html || '';
+  const isInQuickActions = (navItem) => {
+    if (!navItem?.id) return false;
+    return homePanelHtml.includes(`'${navItem.id}'`) || homePanelHtml.includes(`"${navItem.id}"`);
+  };
+
+  const nonQuickCandidates = candidatePool.filter(i => !isInQuickActions(i));
+  const quickCandidates = candidatePool.filter(i => isInQuickActions(i));
+  const orderedMiddle = [...nonQuickCandidates, ...quickCandidates].slice(0, 3);
+
+  const mobileItems = [
+    ...(defaultNav ? [defaultNav] : []),
+    ...orderedMiddle,
+    ...(settingsNav ? [settingsNav] : [])
+  ].slice(0, 5);
+
   mobileNav.innerHTML = mobileItems.map(item => `
     <button class="mobile-nav-item ${item.default ? 'active' : ''}" 
             data-tab="${item.id}" 
@@ -320,15 +338,13 @@ async function mountModule(module) {
 let desktopCardObserver = null;
 
 export function applyDesktopTabCards() {
-  if (window.innerWidth < 768) return; // 📱 ሞባይል አይነካም
+  if (window.innerWidth < 768) return;
 
   const activePanel = document.querySelector('#modulePanels .panel.active');
   if (!activePanel) return;
 
-  // 1. በቀኝ በኩል ያለው ዋና ፓነል ሙሉ ስፋት እንዲጠቀም
   activePanel.style.maxWidth = '100%';
 
-  // 2. በካርድ ውስጥ ያሉ ዝርዝሮችን (Price List, Expenses, Orders, Customers, etc.) ወደ Card Grid መቀየር
   activePanel.querySelectorAll('.card').forEach((card) => {
     if (card.closest('#extraSettingsSectionsMount')) return;
 
@@ -372,12 +388,10 @@ function startDesktopCardObserver() {
 // 🧭 NAVIGATION (ገጽ መቀየሪያ)
 // ═══════════════════════════════════════════
 export function switchPage(panelId, btnEl) {
-  // ገጾችን መደበቅ/ማሳየት
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
   const panel = document.getElementById(panelId);
   if (panel) panel.classList.add('active');
   
-  // የጎን ማውጫ አረንጓዴ ማድረግ
   document.querySelectorAll('.menu-header').forEach(m => m.classList.remove('active'));
   if (btnEl) btnEl.classList.add('active');
   else {
@@ -385,12 +399,10 @@ export function switchPage(panelId, btnEl) {
     if (match) match.classList.add('active');
   }
   
-  // የሞባይል ማውጫ ማመሳሰል
   document.querySelectorAll('.mobile-nav-item').forEach(b => b.classList.remove('active'));
   const mb = document.querySelector(`.mobile-nav-item[data-tab="${panelId}"]`);
   if (mb) mb.classList.add('active');
   
-  // የሞባይል ራስጌ ርዕስ መቀየር
   const titleEl = document.getElementById('currentMobileTabTitle');
   if (titleEl) {
     const item = state.module?.navItems?.find(i => i.id === panelId);
@@ -399,7 +411,6 @@ export function switchPage(panelId, btnEl) {
 
   if (panelId === 'panel8') refreshExtraSettings();
   
-  // ዘርፉ ገጽ ሲቀየር ማወቅ እንዲችል
   if (state.module?.onPageChange) state.module.onPageChange(panelId);
 
   applyFullPageLanguage(state.language);
