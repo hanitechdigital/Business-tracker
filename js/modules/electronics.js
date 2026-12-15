@@ -35,6 +35,7 @@ const PRODUCT_MODAL_ID = 'elecProductModal';
 const REPAIR_MODAL_ID = 'elecRepairModal';
 const PROFILE_MODAL_ID = 'customerProfileModal';
 const EDIT_CUSTOMER_MODAL_ID = 'editCustomerModal';
+const EDIT_ORDER_MODAL_ID = 'editOrderModal';
 
 const ELECTRONICS_MODALS_HTML = `
 <div class="modal-overlay" id="${PRODUCT_MODAL_ID}">
@@ -44,10 +45,6 @@ const ELECTRONICS_MODALS_HTML = `
       <button class="modal-close" onclick="window.closeElecProductModal()">×</button>
     </div>
     <div class="modal-body">
-      <div id="elecProdBranchSection" style="display:none;">
-        <label class="field-label" style="margin-top:0;">🏢 Branch *</label>
-        <select id="elecProdBranch"></select>
-      </div>
       <label class="field-label" style="margin-top:0;">📁 Category *</label>
       <input list="elecCategoryList" id="elecProdCategory" placeholder="e.g. Smartphones, Chargers, Accessories">
       <datalist id="elecCategoryList">
@@ -135,6 +132,33 @@ const ELECTRONICS_MODALS_HTML = `
     </div>
   </div>
 </div>
+
+<div class="modal-overlay" id="editOrderModal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3 data-i18n="el.editSaleTitle">✏️ Edit Sale</h3>
+      <button class="modal-close" onclick="window.closeEditOrderModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <label class="field-label" style="margin-top:0;" data-i18n="lbl.customer">👤 Customer</label>
+      <input type="text" id="editOrderCustomer" placeholder="Customer name (optional)">
+      <label class="field-label" data-i18n="lbl.phone">📞 Phone</label>
+      <input type="text" id="editOrderPhone" placeholder="+251...">
+      <label class="field-label" data-i18n="lbl.date">📅 Date</label>
+      <input type="date" id="editOrderDate">
+      <label class="field-label" data-i18n="lbl.paymentType">💳 Payment Type</label>
+      <select id="editOrderPaymentType">
+        <option value="cash">💵 Cash</option>
+        <option value="transfer">🏦 Transfer</option>
+      </select>
+      <label class="field-label" data-i18n="lbl.total">💰 Total (ETB) *</label>
+      <input type="number" id="editOrderTotal" step="any">
+      <label class="field-label" data-i18n="lbl.paidAmount">💰 Paid Amount (ETB)</label>
+      <input type="number" id="editOrderPaid" step="any">
+      <button class="btn btn-success" onclick="window.saveEditedOrder()" style="margin-top:14px;" data-i18n="btn.updateSale">💾 Update Sale</button>
+    </div>
+  </div>
+</div>
 `;
 
 // ═══════════════════════════════════════════
@@ -146,6 +170,7 @@ export const ElectronicsModule = {
   navItems: [
     { id: 'panelMobileHome', label: 'Home', icon: '🏠', default: true },
     { id: 'panel2', label: 'Sell', icon: '🛒' },
+    { id: 'panelQuickSell', label: 'Quick Sell', icon: '⚡' },
     { id: 'panelRepairs', label: 'Repairs', icon: '🔧' },
     { id: 'panelCustomers', label: 'Customers', icon: '👥' },
     { id: 'panel8', label: 'More', icon: '⚙️' },
@@ -158,28 +183,29 @@ export const ElectronicsModule = {
   panels: [
     { id: 'panelMobileHome', html: `
       <div class="mobile-summary-card">
-        <div style="font-size: 13px; font-weight: 700; margin-bottom: 16px; opacity: 0.9;">📅 Today's Summary</div>
+        <div style="font-size: 13px; font-weight: 700; margin-bottom: 16px; opacity: 0.9;" data-i18n="home.todaySummary">📅 Today's Summary</div>
         <div class="mobile-summary-row">
-          <div class="mobile-summary-item"><div class="lbl">Sales</div><div class="val green" id="mobTodaySales">0.00</div></div>
-          <div class="mobile-summary-item"><div class="lbl">Expenses</div><div class="val red" id="mobTodayExpenses">0.00</div></div>
-          <div class="mobile-summary-item"><div class="lbl">Profit</div><div class="val blue" id="mobTodayProfit">0.00</div></div>
+          <div class="mobile-summary-item"><div class="lbl" data-i18n="home.sales">Sales</div><div class="val green" id="mobTodaySales">0.00</div></div>
+          <div class="mobile-summary-item"><div class="lbl" data-i18n="home.expenses">Expenses</div><div class="val red" id="mobTodayExpenses">0.00</div></div>
+          <div class="mobile-summary-item"><div class="lbl" data-i18n="home.profit">Profit</div><div class="val blue" id="mobTodayProfit">0.00</div></div>
         </div>
       </div>
-      <h3 style="font-size: 16px; font-weight: 800; color: var(--text-main); margin-bottom: 16px;">⚡ Quick Actions</h3>
+      <h3 style="font-size: 16px; font-weight: 800; color: var(--text-main); margin-bottom: 16px;" data-i18n="home.quickActions">⚡ Quick Actions</h3>
       <div class="qa-grid">
-        <div class="qa-card" onclick="switchPage('panel2', null)"><div class="qa-icon" style="background:rgba(245,158,11,0.1); color:var(--warning);">🛒</div><div class="qa-title">New Sale</div></div>
-        <div class="qa-card" onclick="switchPage('panelRepairs', null)"><div class="qa-icon" style="background:rgba(59,130,246,0.1); color:var(--info);">🔧</div><div class="qa-title">Repairs</div></div>
-        <div class="qa-card" onclick="switchPage('panel1', null)"><div class="qa-icon" style="background:rgba(16,185,129,0.1); color:var(--success);">📱</div><div class="qa-title">Products</div></div>
-        <div class="qa-card" onclick="switchPage('panel3', null)"><div class="qa-icon" style="background:rgba(139,92,246,0.1); color:#8b5cf6;">📜</div><div class="qa-title">Sales</div></div>
-        <div class="qa-card" onclick="switchPage('panelCustomers', null)"><div class="qa-icon" style="background:rgba(245,158,11,0.1); color:var(--warning);">👥</div><div class="qa-title">Customers</div></div>
-        <div class="qa-card" onclick="switchPage('panel4', null)"><div class="qa-icon" style="background:rgba(239,68,68,0.1); color:var(--danger);">💸</div><div class="qa-title">Expenses</div></div>
-        <div class="qa-card" onclick="switchPage('panel6', null)"><div class="qa-icon" style="background:rgba(59,130,246,0.1); color:var(--info);">📊</div><div class="qa-title">Reports</div></div>
+        <div class="qa-card" onclick="switchPage('panel2', null)"><div class="qa-icon" style="background:rgba(245,158,11,0.1); color:var(--warning);">🛒</div><div class="qa-title" data-i18n="home.newSale">New Sale</div></div>
+        <div class="qa-card" onclick="switchPage('panelQuickSell', null)"><div class="qa-icon" style="background:rgba(16,185,129,0.1); color:var(--success);">⚡</div><div class="qa-title" data-i18n="home.quickSell">Quick Sell</div></div>
+        <div class="qa-card" onclick="switchPage('panelRepairs', null)"><div class="qa-icon" style="background:rgba(59,130,246,0.1); color:var(--info);">🔧</div><div class="qa-title" data-i18n="nav.repairs">Repairs</div></div>
+        <div class="qa-card" onclick="switchPage('panel1', null)"><div class="qa-icon" style="background:rgba(16,185,129,0.1); color:var(--success);">📱</div><div class="qa-title" data-i18n="nav.products">Products</div></div>
+        <div class="qa-card" onclick="switchPage('panel3', null)"><div class="qa-icon" style="background:rgba(139,92,246,0.1); color:#8b5cf6;">📜</div><div class="qa-title" data-i18n="nav.sales">Sales</div></div>
+        <div class="qa-card" onclick="switchPage('panelCustomers', null)"><div class="qa-icon" style="background:rgba(245,158,11,0.1); color:var(--warning);">👥</div><div class="qa-title" data-i18n="nav.customers">Customers</div></div>
+        <div class="qa-card" onclick="switchPage('panel4', null)"><div class="qa-icon" style="background:rgba(239,68,68,0.1); color:var(--danger);">💸</div><div class="qa-title" data-i18n="nav.expenses">Expenses</div></div>
+        <div class="qa-card" onclick="switchPage('panel6', null)"><div class="qa-icon" style="background:rgba(59,130,246,0.1); color:var(--info);">📊</div><div class="qa-title" data-i18n="nav.reports">Reports</div></div>
       </div>
     `},
     { id: 'panel1', html: `
       <div class="card">
-        <div class="card-title"><span>📱 Electronics & Mobile Stock</span><button class="btn btn-primary btn-sm" onclick="window.openElecProductModal()">➕ Add Product</button></div>
-        <div class="filter-bar"><input type="text" id="searchElecProduct" placeholder="🔍 Search device, IMEI, category..." oninput="window.elProductSearch()"></div>
+        <div class="card-title"><span data-i18n="prod.title">📱 Electronics & Mobile Stock</span><button class="btn btn-primary btn-sm" onclick="window.openElecProductModal()" data-i18n="prod.add">➕ Add Product</button></div>
+        <div class="filter-bar"><input type="text" id="searchElecProduct" placeholder="🔍 Search device, IMEI, category..." data-i18n-placeholder="prod.search" oninput="window.elProductSearch()"></div>
         <div id="elecProductListContainer"></div>
         <div class="pagination-controls" id="elecProductPagination"></div>
       </div>
@@ -188,20 +214,21 @@ export const ElectronicsModule = {
       <div class="pos-layout">
         <div class="pos-cart">
           <div class="pos-cart-header">
-            <div id="posBranchSection" style="display:none; margin-bottom:12px;"><label class="field-label" style="margin-top:0;">🏢 Branch *</label><select id="orderBranch" style="margin-bottom:8px;"></select></div>
-            <label class="field-label" style="margin-top:0;">👤 Customer *</label>
-            <input type="text" id="orderCustomer" placeholder="Customer name (or Walk-in)" list="customerList" style="margin-bottom:8px;"><datalist id="customerList"></datalist>
-            <label class="field-label">📞 Phone</label><input type="text" id="orderPhone" placeholder="+251..." style="margin-bottom:8px;">
-            <label class="field-label">📅 Sale Date *</label><input type="date" id="orderDate" style="margin-bottom:8px;">
-            <label class="field-label">💳 Payment Type</label><select id="orderPaymentType" style="margin-bottom:8px;"><option value="cash">💵 Cash</option><option value="transfer">🏦 Transfer</option></select>
+            <label class="field-label" style="margin-top:0;" data-i18n="lbl.customer">👤 Customer</label>
+            <input type="text" id="orderCustomer" placeholder="Optional (Walk-in if empty)" list="customerList" oninput="window.syncCustomerPaidVisibility()" style="margin-bottom:8px;"><datalist id="customerList"></datalist>
+            <label class="field-label" data-i18n="lbl.phone">📞 Phone</label><input type="text" id="orderPhone" placeholder="+251..." style="margin-bottom:8px;">
+            <label class="field-label" data-i18n="lbl.date">📅 Sale Date *</label><input type="date" id="orderDate" style="margin-bottom:8px;">
+            <label class="field-label" data-i18n="lbl.paymentType">💳 Payment Type</label><select id="orderPaymentType" style="margin-bottom:8px;"><option value="cash">💵 Cash</option><option value="transfer">🏦 Transfer</option></select>
           </div>
           <div class="pos-cart-items" id="cartList"></div>
           <div class="pos-cart-footer">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;"><span style="font-size:14px; font-weight:700;">Total:</span><span id="cartTotal" style="font-size:20px; font-weight:800; color:var(--primary);">0.00 ETB</span></div>
-            <label class="field-label" style="margin-top:0;">💰 Paid Amount</label><input type="number" id="orderPaid" placeholder="0.00" step="any" oninput="window.updateUnpaidDisplay()" style="margin-bottom:12px;">
-            <div style="font-size:13px; color:var(--danger); font-weight:600; margin-bottom:12px;" id="unpaidDisplay">📝 Unpaid: 0.00 ETB</div>
-            <button class="btn btn-success" onclick="window.completeOrder()">💸 Complete Sale</button>
-            <button class="btn btn-outline" onclick="window.clearCart()">🗑️ Clear</button>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;"><span style="font-size:14px; font-weight:700;" data-i18n="lbl.total">Total:</span><span id="cartTotal" style="font-size:20px; font-weight:800; color:var(--primary);">0.00 ETB</span></div>
+            <div id="customerPaidSection" style="display:none;">
+              <label class="field-label" style="margin-top:0;" data-i18n="lbl.paidAmount">💰 Paid Amount</label><input type="number" id="orderPaid" placeholder="0.00" step="any" oninput="window.updateUnpaidDisplay()" style="margin-bottom:12px;">
+              <div style="font-size:13px; color:var(--danger); font-weight:600; margin-bottom:12px;" id="unpaidDisplay">📝 Unpaid: 0.00 ETB</div>
+            </div>
+            <button class="btn btn-success" onclick="window.completeOrder()" data-i18n="btn.completeSale">💸 Complete Sale</button>
+            <button class="btn btn-outline" onclick="window.clearCart()" data-i18n="btn.clear">🗑️ Clear</button>
           </div>
         </div>
         <div class="pos-products">
@@ -210,10 +237,34 @@ export const ElectronicsModule = {
         </div>
       </div>
     `},
+    { id: 'panelQuickSell', html: `
+      <div class="card">
+        <div class="card-title"><span data-i18n="quick.title">⚡ Quick Sell</span></div>
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;" data-i18n="quick.desc">Fast walk-in sale without customer details</p>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(90px, 1fr)); gap:8px; margin-bottom:14px;">
+          <button type="button" class="btn btn-outline" style="margin:0; padding:10px;" onclick="window.doQuickSellAmount(50)">+50 ETB</button>
+          <button type="button" class="btn btn-outline" style="margin:0; padding:10px;" onclick="window.doQuickSellAmount(100)">+100 ETB</button>
+          <button type="button" class="btn btn-outline" style="margin:0; padding:10px;" onclick="window.doQuickSellAmount(200)">+200 ETB</button>
+          <button type="button" class="btn btn-outline" style="margin:0; padding:10px;" onclick="window.doQuickSellAmount(500)">+500 ETB</button>
+          <button type="button" class="btn btn-outline" style="margin:0; padding:10px;" onclick="window.doQuickSellAmount(1000)">+1,000 ETB</button>
+        </div>
+        <label class="field-label" style="margin-top:0;" data-i18n="quick.product">Product (Optional)</label>
+        <select id="quickSellProduct" style="margin-bottom:10px;"><option value="">— General / Quick Item —</option></select>
+        <label class="field-label" data-i18n="quick.customAmount">Custom Amount (ETB)</label>
+        <input type="number" id="quickSellAmount" placeholder="0.00" step="any" style="margin-bottom:10px;">
+        <label class="field-label" data-i18n="lbl.paymentType">💳 Payment Type</label>
+        <select id="quickSellPaymentType" style="margin-bottom:14px;"><option value="cash">💵 Cash</option><option value="transfer">🏦 Transfer</option></select>
+        <button class="btn btn-success" onclick="window.submitCustomQuickSell()" data-i18n="btn.quickSell">⚡ Quick Sell</button>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>📱 Tap Product to Quick Sell</span></div>
+        <div class="pos-products-grid" id="quickSellProductGrid"></div>
+      </div>
+    `},
     { id: 'panelRepairs', html: `
       <div class="card">
-        <div class="card-title"><span>🔧 Repair Tickets</span><button class="btn btn-primary btn-sm" onclick="window.openRepairModal()">➕ New Repair</button></div>
-        <div class="filter-bar"><input type="text" id="searchRepairs" placeholder="🔍 Search customer, device, IMEI, issue..." oninput="window.elRepairsSearch()"></div>
+        <div class="card-title"><span data-i18n="rep.title">🔧 Repair Tickets</span><button class="btn btn-primary btn-sm" onclick="window.openRepairModal()" data-i18n="rep.new">➕ New Repair</button></div>
+        <div class="filter-bar"><input type="text" id="searchRepairs" placeholder="🔍 Search customer, device, IMEI, issue..." data-i18n-placeholder="rep.search" oninput="window.elRepairsSearch()"></div>
         <div class="date-filter-chips" id="repairStatusChips">
           <button class="date-chip active" onclick="window.setRepairStatusFilter('all', this)">All</button>
           <button class="date-chip" onclick="window.setRepairStatusFilter('repairing', this)">Repairing</button>
@@ -226,8 +277,8 @@ export const ElectronicsModule = {
     `},
     { id: 'panel3', html: `
       <div class="card">
-        <div class="card-title"><span>📜 Sales History</span></div>
-        <div class="filter-bar"><input type="text" id="searchOrders" placeholder="🔍 Search customer..." oninput="window.elOrdersSearch()"><select id="orderBranchFilter" onchange="window.elOrdersSearch()" style="display:none; width:auto;"><option value="all">📊 All Branches</option></select></div>
+        <div class="card-title"><span data-i18n="sales.title">📜 Sales History</span></div>
+        <div class="filter-bar"><input type="text" id="searchOrders" placeholder="🔍 Search customer..." data-i18n-placeholder="sales.search" oninput="window.elOrdersSearch()"></div>
         <div class="date-filter-chips" id="orderDateChips">
           <button class="date-chip active" onclick="window.setOrderDateFilter('recent', this)">Recent</button>
           <button class="date-chip" onclick="window.setOrderDateFilter('date', this)">Date</button>
@@ -241,18 +292,17 @@ export const ElectronicsModule = {
     `},
     { id: 'panelCustomers', html: `
       <div class="card">
-        <div class="card-title"><span>👥 Customers</span></div>
-        <div class="filter-bar"><input type="text" id="searchCustomers" placeholder="🔍 Search customer..." oninput="window.elCustomersSearch()"><select id="customerBranchFilter" onchange="window.elCustomersSearch()" style="display:none; width:auto;"><option value="all">📊 All Branches</option></select></div>
+        <div class="card-title"><span data-i18n="cust.title">👥 Customers</span></div>
+        <div class="filter-bar"><input type="text" id="searchCustomers" placeholder="🔍 Search customer..." data-i18n-placeholder="cust.search" oninput="window.elCustomersSearch()"></div>
         <div id="customersListContainer"></div>
         <div class="pagination-controls" id="customersPagination"></div>
       </div>
     `},
     { id: 'panel4', html: `
       <div class="card">
-        <div class="card-title"><span>💸 Expenses</span></div>
+        <div class="card-title"><span data-i18n="exp.title">💸 Expenses</span></div>
         <div style="background:var(--bg); padding:16px; border-radius:8px; margin-bottom:20px; border:1px solid var(--border);">
-          <h4 style="font-size:14px; font-weight:700; margin-bottom:12px;">➕ Add Expense</h4>
-          <div id="expBranchSection" style="display:none; margin-bottom:12px;"><label class="field-label" style="margin-top:0;">🏢 Branch *</label><select id="expBranch"></select></div>
+          <h4 style="font-size:14px; font-weight:700; margin-bottom:12px;" data-i18n="exp.add">➕ Add Expense</h4>
           <label class="field-label" style="margin-top:0;">📁 Category *</label>
           <input list="expenseCategoryList" id="expCategory" placeholder="e.g. 🏠 Rent, 🔩 Spare Parts">
           <datalist id="expenseCategoryList"><option value="🏠 Rent"><option value="⚡ Electricity"><option value="🔩 Spare Parts"><option value="👥 Salary"><option value="📱 Phone"></datalist>
@@ -261,7 +311,7 @@ export const ElectronicsModule = {
           <label class="field-label">📝 Note</label><input type="text" id="expNote" placeholder="Additional details...">
           <button class="btn btn-danger" onclick="window.addExpense()" style="margin-top:16px;">💾 Save Expense</button>
         </div>
-        <h4 style="font-size:14px; font-weight:700; margin-bottom:12px;">📋 Recent Expenses</h4>
+        <h4 style="font-size:14px; font-weight:700; margin-bottom:12px;" data-i18n="exp.recent">📋 Recent Expenses</h4>
         <div class="filter-bar"><input type="text" id="searchExpense" placeholder="🔍 Search..." oninput="window.elExpensesSearch()"></div>
         <div class="date-filter-chips">
           <button class="date-chip active" onclick="window.setExpenseDateFilter('recent', this)">Recent</button>
@@ -280,7 +330,7 @@ export const ElectronicsModule = {
     `},
     { id: 'panel6', html: `
       <div class="card">
-        <div class="card-title"><span>📊 Reports</span></div>
+        <div class="card-title"><span data-i18n="repTab.title">📊 Reports</span></div>
         <div class="report-type-tabs">
           <button class="report-type-tab active" onclick="window.setReportType('daily', this)">📅 Daily</button>
           <button class="report-type-tab" onclick="window.setReportType('monthly', this)">📆 Monthly</button>
@@ -288,14 +338,13 @@ export const ElectronicsModule = {
         </div>
         <div id="reportHeader" style="text-align:center; font-size:13px; font-weight:700; color:var(--text-muted); margin-bottom:8px;">Daily</div>
         <div id="reportDateContainer" style="margin-bottom:16px;"><input type="date" id="reportDate" oninput="window.renderReports()"><input type="month" id="reportMonth" oninput="window.renderReports()" style="display:none;"><input type="number" id="reportYear" placeholder="2026" min="2000" max="2100" oninput="if(this.value.length >= 4) window.renderReports()" style="display:none;"></div>
-        <div id="reportBranchSection" style="display:none; margin-bottom:16px;"><label class="field-label" style="margin-top:0;">🏢 Branch Filter</label><select id="reportBranch" onchange="window.renderReports()"><option value="all">📊 All Branches</option></select></div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
-          <div class="summary-box green" style="margin-bottom:0;"><div class="label">Revenue</div><div class="value" id="repRevenue" style="font-size:20px;">0.00</div></div>
-          <div class="summary-box red" style="margin-bottom:0;"><div class="label">Expenses</div><div class="value" id="repExpenses" style="font-size:20px;">0.00</div></div>
+          <div class="summary-box green" style="margin-bottom:0;"><div class="label" data-i18n="repTab.revenue">Revenue</div><div class="value" id="repRevenue" style="font-size:20px;">0.00</div></div>
+          <div class="summary-box red" style="margin-bottom:0;"><div class="label" data-i18n="repTab.expenses">Expenses</div><div class="value" id="repExpenses" style="font-size:20px;">0.00</div></div>
         </div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px;">
-          <div class="summary-box blue" style="margin-bottom:0;"><div class="label">Profit</div><div class="value" id="repProfit" style="font-size:20px;">0.00</div></div>
-          <div class="summary-box red" style="margin-bottom:0;"><div class="label">Unpaid</div><div class="value" id="repUnpaid" style="font-size:20px;">0.00</div></div>
+          <div class="summary-box blue" style="margin-bottom:0;"><div class="label" data-i18n="repTab.profit">Profit</div><div class="value" id="repProfit" style="font-size:20px;">0.00</div></div>
+          <div class="summary-box red" style="margin-bottom:0;"><div class="label" data-i18n="repTab.unpaid">Unpaid</div><div class="value" id="repUnpaid" style="font-size:20px;">0.00</div></div>
         </div>
         <div class="payment-breakdown">
           <div class="payment-breakdown-item cash"><div class="label">💵 Cash</div><div class="value" id="repCash">0.00</div></div>
@@ -305,10 +354,10 @@ export const ElectronicsModule = {
     `},
     { id: 'panel8', html: `
       <div class="card">
-        <div class="card-title"><span>⚙️ Settings</span></div>
-        <label class="field-label" style="margin-top:0;">🏢 Business Name</label><input type="text" id="settingBizName" placeholder="Business name">
-        <label class="field-label">📞 Phone</label><input type="text" id="settingBizPhone" placeholder="+251...">
-        <button class="btn btn-primary" onclick="window.saveSettings()">💾 Save Settings</button>
+        <div class="card-title"><span data-i18n="set.title">⚙️ Settings</span></div>
+        <label class="field-label" style="margin-top:0;" data-i18n="set.bizName">🏢 Business Name</label><input type="text" id="settingBizName" placeholder="Business name">
+        <label class="field-label" data-i18n="set.bizPhone">📞 Phone</label><input type="text" id="settingBizPhone" placeholder="+251...">
+        <button class="btn btn-primary" onclick="window.saveSettings()" data-i18n="set.save">💾 Save Settings</button>
       </div>
       <div class="card" id="branchSettingsCard" style="display:none;">
         <div class="card-title"><span>🏢 Branches <span class="role-badge" style="background:var(--success); border-color:var(--success); margin-left:6px;">PRO</span></span></div>
@@ -316,12 +365,12 @@ export const ElectronicsModule = {
         <div id="branchesList" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
       </div>
       <div class="card">
-        <div class="card-title"><span>🎨 Theme</span></div>
-        <div style="display:flex; gap:10px;"><button class="btn btn-outline" onclick="window.toggleDarkMode(false)" style="margin-top:0;">☀️ Light</button><button class="btn btn-outline" onclick="window.toggleDarkMode(true)" style="margin-top:0;">🌙 Dark</button></div>
+        <div class="card-title"><span data-i18n="set.theme">🎨 Theme</span></div>
+        <div style="display:flex; gap:10px;"><button class="btn btn-outline" onclick="window.toggleDarkMode(false)" style="margin-top:0;" data-i18n="set.light">☀️ Light</button><button class="btn btn-outline" onclick="window.toggleDarkMode(true)" style="margin-top:0;" data-i18n="set.dark">🌙 Dark</button></div>
       </div>
       <div class="card">
-        <div class="card-title"><span>🚪 Account</span></div>
-        <button class="btn btn-danger" onclick="window.logout()">Sign Out</button>
+        <div class="card-title"><span data-i18n="set.account">🚪 Account</span></div>
+        <button class="btn btn-danger" onclick="window.logout()" data-i18n="set.signOut">Sign Out</button>
       </div>
     `}
   ],
@@ -336,7 +385,8 @@ export const ElectronicsModule = {
         !document.getElementById(PRODUCT_MODAL_ID) ||
         !document.getElementById(REPAIR_MODAL_ID) ||
         !document.getElementById(PROFILE_MODAL_ID) ||
-        !document.getElementById(EDIT_CUSTOMER_MODAL_ID)
+        !document.getElementById(EDIT_CUSTOMER_MODAL_ID) ||
+        !document.getElementById(EDIT_ORDER_MODAL_ID)
       ) {
         modalHost.insertAdjacentHTML('beforeend', ELECTRONICS_MODALS_HTML);
       }
@@ -365,6 +415,16 @@ export const ElectronicsModule = {
     window.clearCart = clearCart;
     window.updateUnpaidDisplay = updateUnpaidDisplay;
     window.completeOrder = completeOrder;
+    window.syncCustomerPaidVisibility = syncCustomerPaidVisibility;
+    window.doQuickSellAmount = doQuickSellAmount;
+    window.submitCustomQuickSell = submitCustomQuickSell;
+    window.doQuickSellProduct = doQuickSellProduct;
+    window.renderQuickSellProducts = renderQuickSellProducts;
+    window.openEditOrderModal = openEditOrderModal;
+    window.closeEditOrderModal = closeEditOrderModal;
+    window.saveEditedOrder = saveEditedOrder;
+    window.deleteOrder = deleteOrder;
+    window.applyModuleTranslations = applyModuleTranslations;
 
     window.setOrderDateFilter = setOrderDateFilter;
     window.renderOrders = renderOrders;
@@ -408,18 +468,29 @@ export const ElectronicsModule = {
     if (document.getElementById('expenseFilterDate')) document.getElementById('expenseFilterDate').value = today;
     if (document.getElementById('expenseFilterMonth')) document.getElementById('expenseFilterMonth').value = thisMonthStr();
 
+    if (!window.__elBranchLangListenersAttached) {
+      window.__elBranchLangListenersAttached = true;
+      window.addEventListener('hy:branchChanged', refreshAllBranchFilteredViews);
+      window.addEventListener('hy:langChanged', applyModuleTranslations);
+      window.addEventListener('languagechange', applyModuleTranslations);
+    }
+
+    syncCustomerPaidVisibility();
+    applyModuleTranslations();
     await loadAllData(appState);
   },
 
   onPageChange: (panelId) => {
     if (panelId === 'panel1') renderElecProductList();
-    if (panelId === 'panel2') renderPOSProducts();
+    if (panelId === 'panel2') { renderPOSProducts(); syncCustomerPaidVisibility(); }
+    if (panelId === 'panelQuickSell') renderQuickSellProducts();
     if (panelId === 'panelRepairs') renderRepairs();
     if (panelId === 'panel3') renderOrders();
     if (panelId === 'panelCustomers') renderCustomersList();
     if (panelId === 'panel4') renderExpenses();
     if (panelId === 'panel6') renderReports();
     if (panelId === 'panelMobileHome') updateMobileHome();
+    applyModuleTranslations();
   },
 
   cleanup: () => {
@@ -436,6 +507,8 @@ export const ElectronicsModule = {
     document.getElementById(REPAIR_MODAL_ID)?.remove();
     document.getElementById(PROFILE_MODAL_ID)?.remove();
     document.getElementById(EDIT_CUSTOMER_MODAL_ID)?.remove();
+    document.getElementById(EDIT_ORDER_MODAL_ID)?.remove();
+    window.__elBranchLangListenersAttached = false;
 
     allBranches = []; allProducts = []; allRepairs = []; allSales = []; allExpenses = []; allPayments = []; allCustomers = []; cart = [];
     editingProductId = null; editingRepairId = null; editingCustomerName = null; currentCustomerName = null;
@@ -452,7 +525,7 @@ export const ElectronicsModule = {
       'recordPayment', 'editCustomer', 'closeEditCustomerModal', 'saveEditedCustomer',
       'deleteCustomer', 'addExpense', 'setExpenseDateFilter', 'renderExpenses', 'deleteExpense',
       'setReportType', 'renderReports', 'saveSettings', 'addBranch', 'deleteBranch',
-      'elProductSearch', 'elRepairsSearch', 'elOrdersSearch', 'elCustomersSearch', 'elExpensesSearch'
+      'elProductSearch', 'elRepairsSearch', 'elOrdersSearch', 'elCustomersSearch', 'elExpensesSearch', 'syncCustomerPaidVisibility', 'doQuickSellAmount', 'submitCustomQuickSell', 'doQuickSellProduct', 'renderQuickSellProducts', 'openEditOrderModal', 'closeEditOrderModal', 'saveEditedOrder', 'deleteOrder', 'applyModuleTranslations'
     ];
     fnNames.forEach(fn => delete window[fn]);
   }
@@ -473,7 +546,7 @@ async function loadAllData(appState) {
   unsubProducts = onSnapshot(query(collection(db, 'products'), where('tenantId', '==', tenantId)), snap => {
     allProducts = []; snap.forEach(d => allProducts.push({ id: d.id, ...d.data() }));
     allProducts.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-    renderElecProductList(); renderPOSProducts(); updateElecCategories();
+    renderElecProductList(); renderPOSProducts(); renderQuickSellProducts(); updateElecCategories();
   });
   unsubRepairs = onSnapshot(query(collection(db, 'repairs'), where('tenantId', '==', tenantId)), snap => {
     allRepairs = []; snap.forEach(d => allRepairs.push({ id: d.id, ...d.data() }));
@@ -497,6 +570,154 @@ async function loadAllData(appState) {
     allCustomers = []; snap.forEach(d => allCustomers.push({ id: d.id, ...d.data() }));
     renderCustomersList(); updateCustomerDatalist();
   });
+}
+
+// ═══════════════════════════════════════════
+// 🌐 BILINGUAL TRANSLATIONS (EN / AM)
+// ═══════════════════════════════════════════
+const EL_I18N = {
+  en: {
+    'nav.home': 'Home', 'nav.sell': 'Sell', 'nav.quickSell': 'Quick Sell', 'nav.repairs': 'Repairs',
+    'nav.customers': 'Customers', 'nav.more': 'More', 'nav.products': 'Products', 'nav.sales': 'Sales',
+    'nav.expenses': 'Expenses', 'nav.reports': 'Reports',
+    'home.todaySummary': "Today's Summary", 'home.sales': 'Sales', 'home.expenses': 'Expenses', 'home.profit': 'Profit',
+    'home.quickActions': 'Quick Actions', 'home.newSale': 'New Sale', 'home.quickSell': 'Quick Sell',
+    'prod.title': 'Electronics & Mobile Stock', 'prod.add': 'Add Product', 'prod.search': 'Search device, IMEI, category...',
+    'lbl.customer': 'Customer', 'lbl.phone': 'Phone', 'lbl.date': 'Sale Date', 'lbl.paymentType': 'Payment Type',
+    'lbl.total': 'Total:', 'lbl.paidAmount': 'Paid Amount', 'lbl.unpaid': 'Unpaid:',
+    'btn.completeSale': 'Complete Sale', 'btn.quickSell': 'Quick Sell', 'btn.clear': 'Clear', 'btn.save': 'Save', 'btn.update': 'Update',
+    'quick.title': '⚡ Quick Sell', 'quick.desc': 'Fast 1-tap or quick-amount sale without customer details',
+    'quick.customAmount': 'Custom Amount (ETB)', 'quick.product': 'Product (Optional)', 'quick.none': '— General / Quick Item —',
+    'rep.title': 'Repair Tickets', 'rep.new': 'New Repair', 'rep.search': 'Search customer, device, IMEI, issue...',
+    'sales.title': 'Sales History', 'sales.search': 'Search customer...', 'sales.editSaleTitle': 'Edit Sale', 'btn.updateSale': 'Update Sale',
+    'cust.title': 'Customers', 'cust.search': 'Search customer...',
+    'exp.title': 'Expenses', 'exp.add': 'Add Expense', 'exp.recent': 'Recent Expenses',
+    'repTab.title': 'Reports', 'repTab.revenue': 'Revenue', 'repTab.expenses': 'Expenses', 'repTab.profit': 'Profit', 'repTab.unpaid': 'Unpaid',
+    'set.title': 'Settings', 'set.bizName': 'Business Name', 'set.bizPhone': 'Phone', 'set.save': 'Save Settings',
+    'set.theme': 'Theme', 'set.light': 'Light', 'set.dark': 'Dark', 'set.account': 'Account', 'set.signOut': 'Sign Out'
+  },
+  am: {
+    'nav.home': 'መነሻ', 'nav.sell': 'ሽያጭ', 'nav.quickSell': 'ፈጣን ሽያጭ', 'nav.repairs': 'ጥገና',
+    'nav.customers': 'ደንበኞች', 'nav.more': 'ተጨማሪ', 'nav.products': 'ምርቶች', 'nav.sales': 'የሽያጭ ታሪክ',
+    'nav.expenses': 'ወጪዎች', 'nav.reports': 'ሪፖርቶች',
+    'home.todaySummary': 'የዛሬ ማጠቃለያ', 'home.sales': 'ሽያጭ', 'home.expenses': 'ወጪ', 'home.profit': 'ትርፍ',
+    'home.quickActions': 'ፈጣን እርምጃዎች', 'home.newSale': 'አዲስ ሽያጭ', 'home.quickSell': 'ፈጣን ሽያጭ',
+    'prod.title': 'የኤሌክትሮኒክስ እና ስልክ ክምችት', 'prod.add': 'ምርት ጨምር', 'prod.search': 'መሳሪያ፣ IMEI፣ ምድብ ፈልግ...',
+    'lbl.customer': 'ደንበኛ', 'lbl.phone': 'ስልክ', 'lbl.date': 'የሽያጭ ቀን', 'lbl.paymentType': 'የክፍያ አይነት',
+    'lbl.total': 'ጠቅላላ:', 'lbl.paidAmount': 'የተከፈለ መጠን', 'lbl.unpaid': 'ያልተከፈለ:',
+    'btn.completeSale': 'ሽያጭ አጠናቅቅ', 'btn.quickSell': 'በፍጥነት ሽጥ', 'btn.clear': 'አጽዳ', 'btn.save': 'አስቀምጥ', 'btn.update': 'አድስ',
+    'quick.title': '⚡ ፈጣን ሽያጭ', 'quick.desc': 'የደንበኛ መረጃ ሳያስፈልግ ፈጣን ሽያጭ ያከናውኑ',
+    'quick.customAmount': 'ብጁ የገንዘብ መጠን (ETB)', 'quick.product': 'ምርት (አማራጭ)', 'quick.none': '— አጠቃላይ / ፈጣን እቃ —',
+    'rep.title': 'የጥገና ትዕዛዞች', 'rep.new': 'አዲስ ጥገና', 'rep.search': 'ደንበኛ፣ መሳሪያ፣ IMEI፣ ችግር ፈልግ...',
+    'sales.title': 'የሽያጭ ታሪክ', 'sales.search': 'ደንበኛ ፈልግ...', 'sales.editSaleTitle': 'ሽያጭ አስተካክል', 'btn.updateSale': 'ሽያጭ አድስ',
+    'cust.title': 'ደንበኞች', 'cust.search': 'ደንበኛ ፈልግ...',
+    'exp.title': 'ወጪዎች', 'exp.add': 'ወጪ ጨምር', 'exp.recent': 'የቅርብ ጊዜ ወጪዎች',
+    'repTab.title': 'ሪፖርቶች', 'repTab.revenue': 'ገቢ', 'repTab.expenses': 'ወጪ', 'repTab.profit': 'ትርፍ', 'repTab.unpaid': 'ያልተከፈለ',
+    'set.title': 'ቅንብሮች', 'set.bizName': 'የንግድ ስም', 'set.bizPhone': 'ስልክ', 'set.save': 'ቅንብር አስቀምጥ',
+    'set.theme': 'ገጽታ', 'set.light': 'ብርሃን', 'set.dark': 'ጨለማ', 'set.account': 'መለያ', 'set.signOut': 'ውጣ'
+  }
+};
+
+function getCurrentLang() {
+  try {
+    const l = (window.hyGetLang && window.hyGetLang()) || state.lang || localStorage.getItem('hy_lang_v1') || localStorage.getItem('lang') || 'am';
+    return String(l).toLowerCase().startsWith('en') ? 'en' : 'am';
+  } catch (e) { return 'am'; }
+}
+
+function t(key) {
+  const lang = getCurrentLang();
+  return (EL_I18N[lang] && EL_I18N[lang][key]) || EL_I18N.am[key] || EL_I18N.en[key] || key;
+}
+
+function applyModuleTranslations() {
+  const lang = getCurrentLang();
+  const dict = EL_I18N[lang] || EL_I18N.am;
+
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const k = el.getAttribute('data-i18n');
+    if (dict[k]) el.textContent = dict[k];
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+    const k = el.getAttribute('data-i18n-placeholder');
+    if (dict[k]) el.setAttribute('placeholder', dict[k]);
+  });
+
+  // Update nav tabs & mobile bottom bar if present
+  const navMap = {
+    panelMobileHome: 'nav.home',
+    panel2: 'nav.sell',
+    panelQuickSell: 'nav.quickSell',
+    panelRepairs: 'nav.repairs',
+    panelCustomers: 'nav.customers',
+    panel8: 'nav.more',
+    panel1: 'nav.products',
+    panel3: 'nav.sales',
+    panel4: 'nav.expenses',
+    panel6: 'nav.reports'
+  };
+  document.querySelectorAll('.nav-item, .bottom-nav-item, [data-panel], [onclick*="switchPage"]').forEach(item => {
+    const oc = item.getAttribute('onclick') || '';
+    const dp = item.getAttribute('data-panel') || '';
+    for (const [pid, key] of Object.entries(navMap)) {
+      if (dp === pid || oc.includes(`'${pid}'`)) {
+        const labelEl = item.querySelector('.nav-label, .label, span:last-child');
+        if (labelEl && dict[key]) labelEl.textContent = dict[key];
+      }
+    }
+  });
+
+  syncCustomerPaidVisibility();
+  renderElecProductList();
+  renderPOSProducts();
+  renderQuickSellProducts();
+  renderRepairs();
+  renderOrders();
+  renderCustomersList();
+  renderExpenses();
+  renderReports();
+  updateMobileHome();
+}
+
+function getActiveBranchFilter() {
+  try {
+    if (typeof window.hyGetSelectedBranch === 'function') {
+      const b = window.hyGetSelectedBranch();
+      if (b) return String(b).trim();
+    }
+    const stored = localStorage.getItem('hy_selected_branch_v1');
+    if (stored) return String(stored).trim();
+  } catch (e) {}
+  return 'all';
+}
+
+function matchesBranchRecord(rec, branchFilter) {
+  const sel = (branchFilter || getActiveBranchFilter() || 'all').trim();
+  if (!sel || sel.toLowerCase() === 'all') return true;
+  const recBranch = String(rec?.branch || '').trim();
+  if (!recBranch) return sel.toLowerCase() === 'main';
+  return recBranch.toLowerCase() === sel.toLowerCase();
+}
+
+function getTargetBranchForWrite() {
+  const sel = getActiveBranchFilter();
+  if (sel && sel.toLowerCase() !== 'all') return sel;
+  if (state.plan === 'pro' && allBranches.length > 0) {
+    const mainB = allBranches.find(b => b.name === 'Main');
+    return mainB ? mainB.name : allBranches[0].name;
+  }
+  return 'Main';
+}
+
+function refreshAllBranchFilteredViews() {
+  renderElecProductList();
+  renderPOSProducts();
+  renderQuickSellProducts();
+  renderOrders();
+  renderCustomersList();
+  renderExpenses();
+  renderReports();
+  updateMobileHome();
 }
 
 // ═══════════════════════════════════════════
@@ -559,20 +780,7 @@ function renderBranchSettings() {
 }
 
 function updateBranchDropdowns() {
-  const hasBranches = state.plan === 'pro' && allBranches.length > 0;
-  const options = allBranches.map(b => `<option value="${esc(b.name)}">${esc(b.name)}</option>`).join('');
-  const sections = ['posBranchSection', 'elecProdBranchSection', 'expBranchSection', 'reportBranchSection', 'orderBranchFilter', 'customerBranchFilter'];
-  sections.forEach(id => { const el = document.getElementById(id); if (el) el.style.display = hasBranches ? 'block' : 'none'; });
-  const selects = ['orderBranch', 'elecProdBranch', 'expBranch', 'reportBranch', 'orderBranchFilter', 'customerBranchFilter'];
-  selects.forEach(id => {
-    const el = document.getElementById(id);
-    if (el && hasBranches) {
-      const currentVal = el.value;
-      const isAllOption = id === 'reportBranch' || id === 'orderBranchFilter' || id === 'customerBranchFilter';
-      el.innerHTML = (isAllOption ? '<option value="all">📊 All Branches</option>' : '') + options;
-      if (currentVal) el.value = currentVal;
-    }
-  });
+  refreshAllBranchFilteredViews();
 }
 
 async function addBranch() {
@@ -636,7 +844,7 @@ async function saveElecProduct() {
   const price = parseFloat(document.getElementById('elecProdPrice').value);
   const stockRaw = parseFloat(document.getElementById('elecProdStock').value);
   const stock = isNaN(stockRaw) ? 0 : Math.max(0, stockRaw);
-  const branch = state.plan === 'pro' ? (document.getElementById('elecProdBranch')?.value || 'Main') : 'Main';
+  const branch = getTargetBranchForWrite();
 
   if (!category) return showToast('Category ያስፈልጋል', 'error');
   if (!name) return showToast('የምርት ስም ያስፈልጋል', 'error');
@@ -955,32 +1163,61 @@ function renderCart() {
   updateUnpaidDisplay();
 }
 
+function syncCustomerPaidVisibility() {
+  const custVal = (document.getElementById('orderCustomer')?.value || '').trim();
+  const sec = document.getElementById('customerPaidSection');
+  if (sec) sec.style.display = custVal ? 'block' : 'none';
+  updateUnpaidDisplay();
+}
+
 function updateUnpaidDisplay() {
   const total = cart.reduce((s, c) => s + (c.price * c.qty), 0);
-  const paid = parseFloat(document.getElementById('orderPaid')?.value) || 0;
-  const unpaid = Math.max(0, total - paid);
+  const custVal = (document.getElementById('orderCustomer')?.value || '').trim();
+  const paidInputEl = document.getElementById('orderPaid');
+  const paid = custVal ? (paidInputEl && paidInputEl.value !== '' ? parseFloat(paidInputEl.value) || 0 : total) : total;
+  const unpaid = custVal ? Math.max(0, total - paid) : 0;
   const el = document.getElementById('unpaidDisplay');
-  if (el) el.textContent = `📝 Unpaid: ${money(unpaid)} ETB`;
+  if (el) el.textContent = `📝 ${t('lbl.unpaid')} ${money(unpaid)} ETB`;
 }
 
 async function completeOrder() {
-  const customer = document.getElementById('orderCustomer').value.trim();
+  const rawCustomer = document.getElementById('orderCustomer').value.trim();
+  const hasNamedCustomer = rawCustomer.length > 0;
+  const customer = hasNamedCustomer ? rawCustomer : 'Walk-in';
   const phone = document.getElementById('orderPhone').value.trim();
   const orderDate = document.getElementById('orderDate').value;
-  const paid = parseFloat(document.getElementById('orderPaid').value) || 0;
   const paymentType = document.getElementById('orderPaymentType').value;
-  const branch = state.plan === 'pro' ? (document.getElementById('orderBranch')?.value || 'Main') : 'Main';
+  const branch = getTargetBranchForWrite();
 
-  if (!customer) return showToast('የደንበኛ ስም ያስፈልጋል', 'error');
   if (!orderDate) return showToast('ቀን ያስፈልጋል', 'error');
   if (cart.length === 0) return showToast('Cart ባዶ ነው', 'error');
   const total = cart.reduce((s, c) => s + (c.price * c.qty), 0);
-  if (paid > total) return showToast('የተከፈለው ከጠቅላላ መብለጥ አይችልም', 'error');
+
+  const paidRaw = document.getElementById('orderPaid')?.value;
+  const paid = hasNamedCustomer ? (paidRaw !== '' && paidRaw !== undefined ? parseFloat(paidRaw) || 0 : total) : total;
+  if (paid < 0 || paid > total) return showToast('የተከፈለው ከ 0 እስከ ጠቅላላ መሆን አለበት', 'error');
+  const unpaid = hasNamedCustomer ? Math.max(0, total - paid) : 0;
 
   try {
-    await ensureCustomer(customer, phone);
+    if (hasNamedCustomer && unpaid > 0.01) {
+      await ensureCustomer(customer, phone);
+    }
     const items = cart.map(c => ({ id: c.id, name: c.name, price: c.price, qty: c.qty, total: c.price * c.qty }));
-    await addDoc(collection(db, 'sales'), { tenantId: state.tenantId, customer, customerPhone: phone, date: orderDate, items, total, paidAmount: paid, unpaidAmount: total - paid, paymentType, branch, status: 'completed', createdAt: serverTimestamp() });
+    await addDoc(collection(db, 'sales'), {
+      tenantId: state.tenantId,
+      customer,
+      customerPhone: phone,
+      date: orderDate,
+      items,
+      total,
+      paidAmount: paid,
+      unpaidAmount: unpaid,
+      isWalkIn: !hasNamedCustomer,
+      paymentType,
+      branch,
+      status: 'completed',
+      createdAt: serverTimestamp()
+    });
 
     for (const c of cart) {
       const prod = allProducts.find(x => x.id === c.id);
@@ -993,9 +1230,139 @@ async function completeOrder() {
     cart = []; renderCart();
     document.getElementById('orderCustomer').value = '';
     document.getElementById('orderPhone').value = '';
-    document.getElementById('orderPaid').value = '';
+    if (document.getElementById('orderPaid')) document.getElementById('orderPaid').value = '';
     document.getElementById('orderDate').value = todayStr();
     document.getElementById('orderPaymentType').value = 'cash';
+    syncCustomerPaidVisibility();
+  } catch (e) { showToast('❌ ስህተት: ' + e.message, 'error'); }
+}
+
+function renderQuickSellProducts() {
+  const sel = document.getElementById('quickSellProduct');
+  const grid = document.getElementById('quickSellProductGrid');
+  const bFilter = getActiveBranchFilter();
+  const filtered = allProducts.filter(p => matchesBranchRecord(p, bFilter));
+
+  if (sel) {
+    const prev = sel.value;
+    sel.innerHTML = `<option value="">${esc(t('quick.none'))}</option>` + filtered.map(p => `<option value="${p.id}">${esc(p.name)} (${money(p.price)} ETB)</option>`).join('');
+    if (prev) sel.value = prev;
+  }
+
+  if (grid) {
+    if (filtered.length === 0) {
+      grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:16px; color:var(--text-muted);">ምንም ምርት የለም</div>';
+      return;
+    }
+    grid.innerHTML = filtered.sort((a, b) => a.name.localeCompare(b.name)).map(p => `
+      <div class="product-card" onclick="window.doQuickSellProduct('${p.id}')">
+        <div><div class="p-name">${esc(p.name)}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${esc(p.category || '')} • Stock: ${p.stock ?? 0}</div></div>
+        <div class="p-price">${money(p.price)}</div>
+      </div>
+    `).join('');
+  }
+}
+
+async function doQuickSellAmount(amount) {
+  const val = parseFloat(amount);
+  if (isNaN(val) || val <= 0) return showToast('ትክክል ያለው መጠን ያስፈልጋል', 'error');
+  const paymentType = document.getElementById('quickSellPaymentType')?.value || 'cash';
+  const branch = getTargetBranchForWrite();
+  try {
+    await addDoc(collection(db, 'sales'), {
+      tenantId: state.tenantId,
+      customer: 'Walk-in',
+      customerPhone: '',
+      date: todayStr(),
+      items: [{ id: 'quick_' + Date.now(), name: 'Quick Sale', price: val, qty: 1, total: val }],
+      total: val,
+      paidAmount: val,
+      unpaidAmount: 0,
+      isWalkIn: true,
+      quickSell: true,
+      paymentType,
+      branch,
+      status: 'completed',
+      createdAt: serverTimestamp()
+    });
+    showToast(`⚡ ${money(val)} ETB ፈጣን ሽያጭ ተመዝግቧል`);
+  } catch (e) { showToast('❌ ስህተት: ' + e.message, 'error'); }
+}
+
+async function submitCustomQuickSell() {
+  const prodId = document.getElementById('quickSellProduct')?.value || '';
+  const customAmt = parseFloat(document.getElementById('quickSellAmount')?.value);
+  const paymentType = document.getElementById('quickSellPaymentType')?.value || 'cash';
+  const branch = getTargetBranchForWrite();
+
+  let itemName = 'Quick Sale';
+  let total = customAmt;
+  let linkedProd = null;
+
+  if (prodId) {
+    linkedProd = allProducts.find(p => p.id === prodId);
+    if (linkedProd) {
+      itemName = linkedProd.name;
+      total = (!isNaN(customAmt) && customAmt > 0) ? customAmt : (Number(linkedProd.price) || 0);
+    }
+  }
+
+  if (isNaN(total) || total <= 0) return showToast('ዋጋ ወይም ምርት ያስፈልጋል', 'error');
+
+  try {
+    await addDoc(collection(db, 'sales'), {
+      tenantId: state.tenantId,
+      customer: 'Walk-in',
+      customerPhone: '',
+      date: todayStr(),
+      items: [{ id: linkedProd ? linkedProd.id : ('quick_' + Date.now()), name: itemName, price: total, qty: 1, total }],
+      total,
+      paidAmount: total,
+      unpaidAmount: 0,
+      isWalkIn: true,
+      quickSell: true,
+      paymentType,
+      branch,
+      status: 'completed',
+      createdAt: serverTimestamp()
+    });
+    if (linkedProd && typeof linkedProd.stock === 'number') {
+      await updateDoc(doc(db, 'products', linkedProd.id), { stock: Math.max(0, linkedProd.stock - 1) });
+    }
+    if (document.getElementById('quickSellAmount')) document.getElementById('quickSellAmount').value = '';
+    if (document.getElementById('quickSellProduct')) document.getElementById('quickSellProduct').value = '';
+    showToast(`⚡ ${money(total)} ETB ፈጣን ሽያጭ ተመዝግቧል`);
+  } catch (e) { showToast('❌ ስህተት: ' + e.message, 'error'); }
+}
+
+async function doQuickSellProduct(id) {
+  const p = allProducts.find(x => x.id === id);
+  if (!p) return;
+  const price = Number(p.price) || 0;
+  if (price <= 0) return showToast('የምርት ዋጋ አልተሞላም', 'error');
+  const paymentType = document.getElementById('quickSellPaymentType')?.value || 'cash';
+  const branch = getTargetBranchForWrite();
+  try {
+    await addDoc(collection(db, 'sales'), {
+      tenantId: state.tenantId,
+      customer: 'Walk-in',
+      customerPhone: '',
+      date: todayStr(),
+      items: [{ id: p.id, name: p.name, price, qty: 1, total: price }],
+      total: price,
+      paidAmount: price,
+      unpaidAmount: 0,
+      isWalkIn: true,
+      quickSell: true,
+      paymentType,
+      branch,
+      status: 'completed',
+      createdAt: serverTimestamp()
+    });
+    if (typeof p.stock === 'number') {
+      await updateDoc(doc(db, 'products', p.id), { stock: Math.max(0, p.stock - 1) });
+    }
+    showToast(`⚡ ${esc(p.name)} (${money(price)} ETB) ተሽጧል`);
   } catch (e) { showToast('❌ ስህተት: ' + e.message, 'error'); }
 }
 
@@ -1016,13 +1383,77 @@ function setOrderDateFilter(filter, btn) {
   renderOrders();
 }
 
+let editingOrderId = null;
+
+function openEditOrderModal(id) {
+  const order = allSales.find(o => o.id === id);
+  if (!order) return;
+  editingOrderId = id;
+  document.getElementById('editOrderCustomer').value = order.isWalkIn ? '' : (order.customer || '');
+  document.getElementById('editOrderPhone').value = order.customerPhone || '';
+  document.getElementById('editOrderDate').value = order.date || todayStr();
+  document.getElementById('editOrderPaymentType').value = order.paymentType || 'cash';
+  document.getElementById('editOrderTotal').value = Number(order.total) || 0;
+  document.getElementById('editOrderPaid').value = Number(order.paidAmount) || 0;
+  document.getElementById(EDIT_ORDER_MODAL_ID)?.classList.add('open');
+}
+
+function closeEditOrderModal() {
+  document.getElementById(EDIT_ORDER_MODAL_ID)?.classList.remove('open');
+  editingOrderId = null;
+}
+
+async function saveEditedOrder() {
+  if (!editingOrderId) return;
+  const rawCust = document.getElementById('editOrderCustomer').value.trim();
+  const hasNamed = rawCust.length > 0;
+  const customer = hasNamed ? rawCust : 'Walk-in';
+  const customerPhone = document.getElementById('editOrderPhone').value.trim();
+  const date = document.getElementById('editOrderDate').value || todayStr();
+  const paymentType = document.getElementById('editOrderPaymentType').value || 'cash';
+  const total = parseFloat(document.getElementById('editOrderTotal').value);
+  const paidRaw = document.getElementById('editOrderPaid').value;
+  const paidAmount = hasNamed ? (paidRaw !== '' ? parseFloat(paidRaw) || 0 : total) : total;
+
+  if (isNaN(total) || total < 0) return showToast('ትክክል ያለው Total ያስፈልጋል', 'error');
+  if (paidAmount < 0 || paidAmount > total) return showToast('የተከፈለው መጠን ከ 0 እስከ Total መሆን አለበት', 'error');
+  const unpaidAmount = hasNamed ? Math.max(0, total - paidAmount) : 0;
+
+  try {
+    if (hasNamed && unpaidAmount > 0.01) {
+      await ensureCustomer(customer, customerPhone);
+    }
+    await updateDoc(doc(db, 'sales', editingOrderId), {
+      customer,
+      customerPhone,
+      date,
+      paymentType,
+      total,
+      paidAmount,
+      unpaidAmount,
+      isWalkIn: !hasNamed
+    });
+    showToast('✅ ሽያጭ ተሻሽሏል');
+    closeEditOrderModal();
+  } catch (e) { showToast('❌ ስህተት: ' + e.message, 'error'); }
+}
+
+async function deleteOrder(id) {
+  const order = allSales.find(o => o.id === id);
+  if (!confirm(`የ "${order?.customer || 'Sale'}" ሽያጭ ማጥፋት?`)) return;
+  try {
+    await deleteDoc(doc(db, 'sales', id));
+    showToast('✅ ሽያጭ ተጠፍቷል');
+  } catch (e) { showToast('❌ ስህተት: ' + e.message, 'error'); }
+}
+
 function renderOrders() {
   const el = document.getElementById('ordersList');
   if (!el) return;
   const search = (document.getElementById('searchOrders')?.value || '').toLowerCase();
   let filtered = [...allSales];
-  const branchFilter = state.plan === 'pro' ? (document.getElementById('orderBranchFilter')?.value || 'all') : 'all';
-  if (branchFilter !== 'all') filtered = filtered.filter(o => o.branch === branchFilter);
+  const branchFilter = getActiveBranchFilter();
+  if (branchFilter !== 'all') filtered = filtered.filter(o => matchesBranchRecord(o, branchFilter));
   if (orderDateFilter === 'recent') {
     const today = todayStr();
     const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
@@ -1054,7 +1485,13 @@ function renderOrders() {
     return `<div class="order-card" style="border-left: 4px solid var(--primary);">
       <div class="order-card-header">
         <div><div class="order-card-customer">👤 ${esc(o.customer || '-')}</div><div class="order-card-phone">📞 ${esc(o.customerPhone || '-')}</div>${o.branch ? `<div style="font-size:11px; color:var(--text-muted); margin-top:2px;">🏢 ${esc(o.branch)}</div>` : ''}</div>
-        <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;"><div class="order-card-pickup">📅 ${esc(o.date || '-')}</div></div>
+        <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button onclick="window.openEditOrderModal('${o.id}')" title="Edit" style="background:rgba(59,130,246,0.12); color:var(--info); padding:4px 8px; border-radius:6px; border:none; cursor:pointer; font-size:12px;">✏️</button>
+            <button onclick="window.deleteOrder('${o.id}')" title="Delete" style="background:rgba(239,68,68,0.12); color:var(--danger); padding:4px 8px; border-radius:6px; border:none; cursor:pointer; font-size:12px;">🗑️</button>
+          </div>
+          <div class="order-card-pickup">📅 ${esc(o.date || '-')}</div>
+        </div>
       </div>
       <div class="order-card-items">${itemsList}</div>
       <div class="order-card-footer">
@@ -1090,15 +1527,19 @@ function renderCustomersList() {
   const el = document.getElementById('customersListContainer');
   if (!el) return;
   const search = (document.getElementById('searchCustomers')?.value || '').toLowerCase();
-  const branchFilter = state.plan === 'pro' ? (document.getElementById('customerBranchFilter')?.value || 'all') : 'all';
+  const branchFilter = getActiveBranchFilter();
   const map = {};
   allCustomers.forEach(c => { map[c.name] = { name: c.name, phone: c.phone || '', id: c.id }; });
   allSales.forEach(s => { if (!s.customer) return; if (!map[s.customer]) map[s.customer] = { name: s.customer, phone: s.customerPhone || '', id: null }; });
   allRepairs.forEach(r => { if (!r.customer) return; if (!map[r.customer]) map[r.customer] = { name: r.customer, phone: r.phone || '', id: null }; });
-  let list = Object.values(map);
-  if (branchFilter !== 'all') { list = list.filter(c => allSales.some(s => s.customer === c.name && s.branch === branchFilter)); }
+  let list = Object.values(map).filter(c => {
+    const n = (c.name || '').trim().toLowerCase();
+    if (!n || n === 'walk-in' || n === 'walkin') return false;
+    return getCustomerStats(c.name).totalDebt > 0.01;
+  });
+  if (branchFilter !== 'all') { list = list.filter(c => matchesBranchRecord(c, branchFilter) || allSales.some(s => s.customer === c.name && matchesBranchRecord(s, branchFilter))); }
   if (search) list = list.filter(c => c.name.toLowerCase().includes(search));
-  if (list.length === 0) { el.innerHTML = '<div style="text-align:center; padding:40px; color:var(--text-muted);">👥 ምንም ደንበኛ የለም</div>'; return; }
+  if (list.length === 0) { el.innerHTML = '<div style="text-align:center; padding:40px; color:var(--text-muted);">👥 ምንም ዕዳ ያለበት ደንበኛ የለም</div>'; return; }
 
   list.sort((a, b) => getCustomerStats(b.name).totalDebt - getCustomerStats(a.name).totalDebt);
   const totalPages = Math.ceil(list.length / customersPerPage);
@@ -1252,7 +1693,7 @@ async function addExpense() {
   const amount = parseFloat(document.getElementById('expAmount').value);
   const date = document.getElementById('expDate').value;
   const note = document.getElementById('expNote').value.trim();
-  const branch = state.plan === 'pro' ? (document.getElementById('expBranch')?.value || 'Main') : 'Main';
+  const branch = getTargetBranchForWrite();
   if (!category) return showToast('Category ያስፈልጋል', 'error');
   if (isNaN(amount) || amount <= 0) return showToast('ትክክል ያለው ዋጋ ያስፈልጋል', 'error');
   if (!date) return showToast('ቀን ያስፈልጋል', 'error');
@@ -1344,11 +1785,11 @@ function renderReports() {
   else if (reportType === 'monthly') { prefix = document.getElementById('reportMonth').value || thisMonthStr(); label = `Monthly (${prefix})`; }
   else { prefix = document.getElementById('reportYear').value || thisYearStr(); label = `Yearly (${prefix})`; }
 
-  const branchFilter = state.plan === 'pro' ? (document.getElementById('reportBranch')?.value || 'all') : 'all';
+  const branchFilter = getActiveBranchFilter();
   let periodSales = allSales.filter(o => (o.date || '').startsWith(prefix));
   let periodRepairs = allRepairs.filter(r => (r.date || '').startsWith(prefix));
   let periodExpenses = allExpenses.filter(e => (e.date || '').startsWith(prefix));
-  if (branchFilter !== 'all') { periodSales = periodSales.filter(o => o.branch === branchFilter); periodExpenses = periodExpenses.filter(e => e.branch === branchFilter); }
+  if (branchFilter !== 'all') { periodSales = periodSales.filter(o => matchesBranchRecord(o, branchFilter)); periodExpenses = periodExpenses.filter(e => matchesBranchRecord(e, branchFilter)); }
 
   const salesPaid = periodSales.reduce((s, o) => s + (o.paidAmount || 0), 0);
   const repairsPaid = branchFilter === 'all' ? periodRepairs.reduce((s, r) => s + (r.paidAmount || 0), 0) : 0;
