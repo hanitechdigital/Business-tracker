@@ -727,7 +727,7 @@
 </script>
 
 
-<!-- UNIFIED BRANCH SWITCHER, TAB BRANCH CLEANUP & EMPLOYEE BRANCH ASSIGN -->
+<!-- UNIFIED BRANCH SWITCHER & TAB BRANCH CLEANUP -->
 <style id="hyUnifiedSystemPatchStyle">
   #hyGlobalBranchModal {
     position: fixed;
@@ -824,33 +824,14 @@
   }
 
   /* Hide branch switchers/filters inside tabs across all modules, EXCEPT employee branch assign & newBranchName */
-  #modulePanels select[id*="branch" i]:not(#newBranchName):not(#hyEmployeeBranchSelect),
-  #modulePanels select[id*="Branch" i]:not(#newBranchName):not(#hyEmployeeBranchSelect),
+  #modulePanels select[id*="branch" i]:not(#newBranchName):not(#empBranchSelect),
+  #modulePanels select[id*="Branch" i]:not(#newBranchName):not(#empBranchSelect),
   #modulePanels .branch-selector,
   #modulePanels .branch-switcher,
   #modulePanels .branch-filter,
   #modulePanels [data-branch-switcher],
   #modulePanels [data-branch-filter] {
     display: none !important;
-  }
-
-  .hy-emp-branch-wrap {
-    margin: 10px 0 12px;
-  }
-  .hy-emp-branch-label {
-    display: block;
-    font-size: 12.5px;
-    font-weight: 700;
-    margin-bottom: 5px;
-  }
-  .hy-emp-branch-select {
-    width: 100%;
-    padding: 10px 12px;
-    border-radius: 10px;
-    border: 1px solid var(--border, #cbd5e1);
-    background: var(--card-bg, #ffffff);
-    color: var(--text-main, #0f172a);
-    font-size: 13.5px;
   }
 </style>
 
@@ -959,9 +940,9 @@
     const panels = document.getElementById('modulePanels');
     if (!panels) return;
 
-    // 1. Remove redundant branch filter/selector <select> elements inside tabs
+    // 1. Remove redundant branch filter/selector <select> elements inside tabs (preserve #empBranchSelect & #newBranchName)
     panels.querySelectorAll('select').forEach(sel => {
-      if (sel.id === 'newBranchName' || sel.id === 'hyEmployeeBranchSelect' || sel.closest('.hy-emp-branch-wrap')) return;
+      if (sel.id === 'newBranchName' || sel.id === 'empBranchSelect' || sel.closest('#extraSettingsSectionsMount')) return;
       const idNameCls = ((sel.id || '') + ' ' + (sel.name || '') + ' ' + (sel.className || '')).toLowerCase();
       const hasBranchOption = Array.from(sel.options || []).some(opt => {
         const t = (opt.textContent || opt.value || '').toLowerCase();
@@ -969,7 +950,7 @@
       });
       if (idNameCls.includes('branch') || hasBranchOption) {
         const parent = sel.parentElement;
-        if (sel.getAttribute('for')) {
+        if (sel.id) {
           const lbl = panels.querySelector('label[for="' + sel.id + '"]');
           if (lbl) lbl.remove();
         }
@@ -983,7 +964,7 @@
     // 2. Remove standalone branch filter labels / pills / wrappers inside tabs
     panels.querySelectorAll('label, button, span, div').forEach(el => {
       if (!el.isConnected) return;
-      if (el.id === 'newBranchName' || el.id === 'hyEmployeeBranchSelect' || el.closest('.hy-emp-branch-wrap')) return;
+      if (el.id === 'newBranchName' || el.id === 'empBranchSelect' || el.closest('#extraSettingsSectionsMount')) return;
       if (el.querySelector('input, select, textarea, table, canvas, svg')) return;
 
       const rawTxt = (el.textContent || '').trim();
@@ -992,7 +973,7 @@
       const clsId = ((el.id || '') + ' ' + (el.className || '')).toLowerCase();
 
       const isStandaloneBranchControl =
-        (forId.includes('branch') && !forId.includes('newbranch') && !forId.includes('hyemployeebranch')) ||
+        (forId.includes('branch') && !forId.includes('newbranch') && !forId.includes('empbranch')) ||
         ((clsId.includes('branch-filter') || clsId.includes('branch-selector') || clsId.includes('branch-switcher')) && !clsId.includes('emp'));
 
       const isBranchLabelText =
@@ -1030,7 +1011,7 @@
     }
 
     document.querySelectorAll('#modulePanels select[id*="branch" i], #modulePanels select[id*="Branch" i]').forEach(sel => {
-      if (sel.id === 'newBranchName' || sel.id === 'hyEmployeeBranchSelect') return;
+      if (sel.id === 'newBranchName' || sel.id === 'empBranchSelect') return;
       const targetVal = isAllBranchToken(selected) ? 'all' : labelText;
       const hasOption = Array.from(sel.options).some(o =>
         o.value === targetVal ||
@@ -1097,108 +1078,9 @@
     }
   }, true);
 
-  function populateEmployeeBranchSelect() {
-    const sel = document.getElementById('hyEmployeeBranchSelect');
-    if (!sel) return;
-    const branches = collectUniqueBranchNames();
-    const prev = sel.value || (getStoredBranch() !== 'all' ? getStoredBranch() : branches[0] || 'Main');
-
-    sel.innerHTML = branches.map(b =>
-      '<option value="' + b.replace(/"/g, '&quot;') + '">🏢 ' + b + '</option>'
-    ).join('');
-
-    if (branches.some(b => b.toLowerCase() === prev.toLowerCase())) {
-      const match = branches.find(b => b.toLowerCase() === prev.toLowerCase());
-      sel.value = match;
-    } else if (branches.length > 0) {
-      sel.value = branches[0];
-    }
-  }
-
-  function ensureEmployeeBranchField() {
-    const createBtn = Array.from(document.querySelectorAll('#modulePanels button')).find(b => {
-      const t = (b.textContent || '').toLowerCase();
-      return t.includes('create employee') || t.includes('ሰራተኛ ጨምር') || t.includes('add employee');
-    });
-
-    if (!createBtn) return;
-    const card = createBtn.closest('.card') || createBtn.parentElement;
-    if (!card || card.querySelector('#hyEmployeeBranchSelect')) {
-      populateEmployeeBranchSelect();
-      return;
-    }
-
-    const permsHeading = Array.from(card.querySelectorAll('div, label, p, h4')).find(el =>
-      (el.textContent || '').toLowerCase().includes('permissions') || (el.textContent || '').includes('ፈቃዶች')
-    );
-
-    const wrap = document.createElement('div');
-    wrap.className = 'hy-emp-branch-wrap';
-    wrap.innerHTML =
-      '<label class="hy-emp-branch-label" for="hyEmployeeBranchSelect">🏢 Assigned Branch (የሚመደብበት ቅርንጫፍ) *</label>' +
-      '<select id="hyEmployeeBranchSelect" class="hy-emp-branch-select"></select>';
-
-    if (permsHeading && permsHeading.parentElement === card) {
-      card.insertBefore(wrap, permsHeading);
-    } else {
-      createBtn.parentElement.insertBefore(wrap, createBtn);
-    }
-
-    populateEmployeeBranchSelect();
-  }
-
-  function attachEmployeeCreateBranchHook() {
-    if (window.__hyEmpBranchHooked) return;
-    window.__hyEmpBranchHooked = true;
-
-    document.addEventListener('click', function(e) {
-      const btn = e.target.closest('button');
-      if (!btn) return;
-      const txt = (btn.textContent || '').toLowerCase();
-      if (!txt.includes('create employee') && !txt.includes('ሰራተኛ ጨምር')) return;
-
-      const branchSel = document.getElementById('hyEmployeeBranchSelect');
-      const assignedBranch = branchSel ? branchSel.value : (collectUniqueBranchNames()[0] || 'Main');
-      const emailInput = btn.closest('.card, form, div')?.querySelector('input[type="email"]');
-      const empEmail = (emailInput?.value || '').trim().toLowerCase();
-
-      if (!assignedBranch || !empEmail) return;
-
-      try {
-        const map = JSON.parse(localStorage.getItem('hy_emp_branch_map_v1') || '{}');
-        map[empEmail] = assignedBranch;
-        localStorage.setItem('hy_emp_branch_map_v1', JSON.stringify(map));
-      } catch (err) {}
-
-      setTimeout(async () => {
-        try {
-          const firestoreMod = await import('https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js');
-          const firebaseMod = await import('./firebase.js');
-          const { collection, query, where, getDocs, updateDoc } = firestoreMod;
-          const db = firebaseMod.db;
-          if (!db) return;
-
-          for (const colName of ['users', 'employees']) {
-            const q = query(collection(db, colName), where('email', '==', empEmail));
-            const snap = await getDocs(q);
-            for (const docSnap of snap.docs) {
-              await updateDoc(docSnap.ref, {
-                branch: assignedBranch,
-                branchName: assignedBranch
-              });
-            }
-          }
-        } catch (err) {
-          // Safe fallback
-        }
-      }, 1500);
-    }, true);
-  }
-
   let patchTimer = null;
   function runAllPatches() {
     syncBranchSelectsAndPill(getStoredBranch());
-    ensureEmployeeBranchField();
   }
 
   function schedulePatches() {
@@ -1207,7 +1089,6 @@
   }
 
   window.addEventListener('DOMContentLoaded', function() {
-    attachEmployeeCreateBranchHook();
     runAllPatches();
     setTimeout(runAllPatches, 650);
 
