@@ -50,12 +50,13 @@ const I18N = {
     noSupport: 'የድጋፍ መረጃ አልተቀመጠም',
     empTitle: '👥 ሰራተኞች አስተዳደር (Employee Management)',
     addEmpModalTitle: '➕ Add Employee (ሰራተኛ ጨምር)',
-    editEmpModalTitle: '✏️ Edit Employee Permissions',
+    editEmpModalTitle: '✏️ Edit Employee (ሰራተኛ አስተካክል)',
     empEmail: '📧 Employee Email *',
     empTempPass: '🔒 Temporary Password *',
+    empBranchLbl: '🏢 Assigned Branch (የሚመደብበት ቅርንጫፍ) *',
     empPerms: '🎯 Permissions (የሚፈቀዱ ገጾች)',
     createEmpBtn: '💾 Create Employee',
-    updateEmpBtn: '💾 Update Permissions',
+    updateEmpBtn: '💾 Update Employee',
     cancelBtn: 'ሰርዝ',
     empLimitReached: (max) => `⚠️ ያለ Admin ፍቃድ ከ ${max} ሰራተኛ በላይ መጨመር አይችሉም። እባክዎ Admin ያነጋግሩ።`,
     backupTitle: '💾 ባካፕ እና ሪስቶር (Backup & Restore)',
@@ -89,12 +90,13 @@ const I18N = {
     noSupport: 'Support info is not set yet',
     empTitle: '👥 Employee Management',
     addEmpModalTitle: '➕ Add Employee',
-    editEmpModalTitle: '✏️ Edit Employee Permissions',
+    editEmpModalTitle: '✏️ Edit Employee',
     empEmail: '📧 Employee Email *',
     empTempPass: '🔒 Temporary Password *',
+    empBranchLbl: '🏢 Assigned Branch *',
     empPerms: '🎯 Permissions',
     createEmpBtn: '💾 Create Employee',
-    updateEmpBtn: '💾 Update Permissions',
+    updateEmpBtn: '💾 Update Employee',
     cancelBtn: 'Cancel',
     empLimitReached: (max) => `⚠️ Cannot add more than ${max} employees without Admin approval. Please contact Admin.`,
     backupTitle: '💾 Backup & Restore',
@@ -191,6 +193,31 @@ export function t(key, ...args) {
   return typeof val === 'function' ? val(...args) : val;
 }
 
+function getAvailableBranchNames() {
+  const map = new Map();
+  const add = (val) => {
+    const clean = String(val || '')
+      .replace(/[🏢📊✅❌✓×]/g, ' ')
+      .replace(/\(all branches\)/gi, ' ')
+      .replace(/ሁሉም\s*ቅርንጫፎች?/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!clean) return;
+    const low = clean.toLowerCase();
+    if (low === 'all' || low === 'all branches' || low.includes('ሁሉም')) return;
+    if (!map.has(low)) map.set(low, clean);
+  };
+
+  if (Array.isArray(state.tenantData?.branches)) {
+    state.tenantData.branches.forEach(b => add(typeof b === 'string' ? b : b?.name));
+  }
+  if (typeof window.hyGetUniqueBranches === 'function') {
+    window.hyGetUniqueBranches().forEach(add);
+  }
+  if (map.size === 0) map.set('main', 'Main');
+  return Array.from(map.values());
+}
+
 async function fetchPricingFromFirestore() {
   try {
     const snap = await getDoc(doc(db, 'appSettings', 'pricing'));
@@ -256,6 +283,13 @@ export function renderExtraSettingsHtml() {
   const planName = planKey.toUpperCase();
   const defaultPrice = pricingConfig[planKey]?.monthly ?? 0;
   const defaultNextExp = calcNextExpiry('monthly');
+
+  const branchNames = getAvailableBranchNames();
+  const selectedEmpBranch = editingEmp?.branch || editingEmp?.branchName || branchNames[0] || 'Main';
+  const branchOptionsHtml = branchNames.map(b => {
+    const isSel = b.toLowerCase() === String(selectedEmpBranch).toLowerCase();
+    return `<option value="${esc(b)}" ${isSel ? 'selected' : ''}>🏢 ${esc(b)}</option>`;
+  }).join('');
 
   const subBody = `
     <div style="font-size:13.5px; line-height:1.85; margin-bottom:14px;">
@@ -341,6 +375,11 @@ export function renderExtraSettingsHtml() {
         <input type="text" id="empTempPassInput" value="123456" placeholder="123456">
       ` : ''}
 
+      <label class="field-label" style="margin-top:8px;">${esc(t('empBranchLbl'))}</label>
+      <select id="empBranchSelect" class="hy-emp-branch-select" style="margin-bottom:8px;">
+        ${branchOptionsHtml}
+      </select>
+
       <label class="field-label" style="margin-top:6px;">${esc(t('empPerms'))}</label>
       <div style="margin:6px 0 14px 0;">
         ${checkboxesHtml}
@@ -360,6 +399,7 @@ export function renderExtraSettingsHtml() {
     : `<div class="desktop-card-grid">` + employeesList.map(emp => {
       const allowedCount = Array.isArray(emp.permissions) ? emp.permissions.length : permItems.length;
       const isActive = emp.active !== false;
+      const empBranch = emp.branch || emp.branchName || branchNames[0] || 'Main';
       return `
         <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 14px; border:1px solid var(--border, #e2e8f0); border-radius:10px; background:var(--card-bg, var(--card, #fff)); gap:10px;">
           <div style="min-width:0;">
@@ -367,7 +407,9 @@ export function renderExtraSettingsHtml() {
               📧 ${esc(emp.email || emp.name || '-')}
               <span style="font-size:11px; color:${isActive ? '#16a34a' : '#dc2626'};">(${isActive ? 'Active' : 'Disabled'})</span>
             </div>
-            <div style="font-size:12px; color:var(--text-muted, #64748b); margin-top:2px;">🎯 ${allowedCount} / ${permItems.length} Permissions</div>
+            <div style="font-size:12px; color:var(--text-muted, #64748b); margin-top:3px;">
+              🏢 <b>${esc(empBranch)}</b> &nbsp;•&nbsp; 🎯 ${allowedCount} / ${permItems.length} Permissions
+            </div>
           </div>
           ${isOwner ? `
             <div style="display:flex; gap:6px; flex-shrink:0;">
@@ -523,95 +565,93 @@ export async function mountExtraSettings(appState) {
   };
 
   async function compressImageToDataUrl(file, maxWidth = 680, quality = 0.55) {
-  return new Promise((resolve) => {
-    if (!file || !file.type.startsWith('image/')) return resolve('');
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
-        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
+    return new Promise((resolve) => {
+      if (!file || !file.type.startsWith('image/')) return resolve('');
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.onerror = () => resolve('');
+        img.src = ev.target.result;
       };
-      img.onerror = () => resolve('');
-      img.src = ev.target.result;
-    };
-    reader.onerror = () => resolve('');
-    reader.readAsDataURL(file);
-  });
-}
-
-window.submitTenantPaymentRequest = async () => {
-  if (!tenantId) return;
-  const cycle = document.getElementById('subReqCycle')?.value || 'monthly';
-  const planKey = (state.tenantData?.plan || state.plan || 'basic').toLowerCase();
-  const amount = parseFloat(document.getElementById('subReqAmount')?.value) || (pricingConfig[planKey]?.[cycle] ?? 0);
-  const requestedExpiryDate = document.getElementById('subReqExpiry')?.value || calcNextExpiry(cycle);
-  const method = document.getElementById('subReqMethod')?.value || 'Telebirr';
-  const note = document.getElementById('subReqNote')?.value.trim() || '';
-  const proofFile = document.getElementById('subReqProofFile')?.files?.[0] || null;
-  const btn = document.getElementById('subReqBtn');
-
-  try {
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ በመላክ ላይ...'; }
-
-    let screenshotUrl = '';
-    if (proofFile) {
-      const compressedDataUrl = await compressImageToDataUrl(proofFile);
-      if (compressedDataUrl && compressedDataUrl.length < 850000) {
-        screenshotUrl = compressedDataUrl;
-      }
-
-      try {
-        const storage = getStorage(auth.app);
-        const safeName = `${Date.now()}_${(proofFile.name || 'proof.jpg').replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.[^.]+$/, '.jpg')}`;
-        const storageRef = ref(storage, `paymentProofs/${tenantId}/${safeName}`);
-        const blob = await (await fetch(compressedDataUrl)).blob();
-        const uploadedUrl = await Promise.race([
-          (async () => {
-            await uploadBytes(storageRef, blob, { contentType: 'image/jpeg' });
-            return await getDownloadURL(storageRef);
-          })(),
-          new Promise((resolve) => setTimeout(() => resolve(''), 6000))
-        ]);
-        if (uploadedUrl) screenshotUrl = uploadedUrl;
-      } catch (_) {
-        // Storage ቢዘገይ ወይም ቢከለክል compressedDataUrl እንደ backup ይቀመጣል
-      }
-    }
-
-    await addDoc(collection(db, 'billingRequests'), {
-      tenantId,
-      tenantName: state.tenantData?.name || tenantId,
-      plan: planKey,
-      cycle,
-      amount,
-      method,
-      requestedExpiryDate,
-      screenshotUrl,
-      note,
-      status: 'pending',
-      createdAt: serverTimestamp()
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(file);
     });
-
-    const noteEl = document.getElementById('subReqNote');
-    if (noteEl) noteEl.value = '';
-    const fileEl = document.getElementById('subReqProofFile');
-    if (fileEl) fileEl.value = '';
-    showToast('✅ የክፍያ ጥያቄ እና Screenshot ለ Admin ተልኳል');
-  } catch (e) {
-    console.error('Payment request error:', e);
-    showToast('❌ ስህተት: ' + e.message, 'error');
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = t('sendPayReqBtn'); }
   }
-};
 
+  window.submitTenantPaymentRequest = async () => {
+    if (!tenantId) return;
+    const cycle = document.getElementById('subReqCycle')?.value || 'monthly';
+    const planKey = (state.tenantData?.plan || state.plan || 'basic').toLowerCase();
+    const amount = parseFloat(document.getElementById('subReqAmount')?.value) || (pricingConfig[planKey]?.[cycle] ?? 0);
+    const requestedExpiryDate = document.getElementById('subReqExpiry')?.value || calcNextExpiry(cycle);
+    const method = document.getElementById('subReqMethod')?.value || 'Telebirr';
+    const note = document.getElementById('subReqNote')?.value.trim() || '';
+    const proofFile = document.getElementById('subReqProofFile')?.files?.[0] || null;
+    const btn = document.getElementById('subReqBtn');
 
+    try {
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ በመላክ ላይ...'; }
+
+      let screenshotUrl = '';
+      if (proofFile) {
+        const compressedDataUrl = await compressImageToDataUrl(proofFile);
+        if (compressedDataUrl && compressedDataUrl.length < 850000) {
+          screenshotUrl = compressedDataUrl;
+        }
+
+        try {
+          const storage = getStorage(auth.app);
+          const safeName = `${Date.now()}_${(proofFile.name || 'proof.jpg').replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.[^.]+$/, '.jpg')}`;
+          const storageRef = ref(storage, `paymentProofs/${tenantId}/${safeName}`);
+          const blob = await (await fetch(compressedDataUrl)).blob();
+          const uploadedUrl = await Promise.race([
+            (async () => {
+              await uploadBytes(storageRef, blob, { contentType: 'image/jpeg' });
+              return await getDownloadURL(storageRef);
+            })(),
+            new Promise((resolve) => setTimeout(() => resolve(''), 6000))
+          ]);
+          if (uploadedUrl) screenshotUrl = uploadedUrl;
+        } catch (_) {
+          // Storage ቢዘገይ ወይም ቢከለክል compressedDataUrl እንደ backup ይቀመጣል
+        }
+      }
+
+      await addDoc(collection(db, 'billingRequests'), {
+        tenantId,
+        tenantName: state.tenantData?.name || tenantId,
+        plan: planKey,
+        cycle,
+        amount,
+        method,
+        requestedExpiryDate,
+        screenshotUrl,
+        note,
+        status: 'pending',
+        createdAt: serverTimestamp()
+      });
+
+      const noteEl = document.getElementById('subReqNote');
+      if (noteEl) noteEl.value = '';
+      const fileEl = document.getElementById('subReqProofFile');
+      if (fileEl) fileEl.value = '';
+      showToast('✅ የክፍያ ጥያቄ እና Screenshot ለ Admin ተልኳል');
+    } catch (e) {
+      console.error('Payment request error:', e);
+      showToast('❌ ስህተት: ' + e.message, 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = t('sendPayReqBtn'); }
+    }
+  };
 
   window.setAppLanguage = async (lang) => {
     state.language = lang;
@@ -630,6 +670,7 @@ window.submitTenantPaymentRequest = async () => {
     }
     const email = document.getElementById('empEmailInput')?.value.trim().toLowerCase();
     const tempPass = document.getElementById('empTempPassInput')?.value || '';
+    const assignedBranch = document.getElementById('empBranchSelect')?.value || getAvailableBranchNames()[0] || 'Main';
     const permissions = Array.from(document.querySelectorAll('.emp-perm-cb:checked')).map(cb => cb.value);
     const maxEmp = state.tenantData?.maxEmployees ?? 2;
     const btn = document.getElementById('saveEmpBtn');
@@ -637,9 +678,13 @@ window.submitTenantPaymentRequest = async () => {
     try {
       if (editingEmployeeId) {
         if (btn) { btn.disabled = true; btn.textContent = '⏳...'; }
-        await updateDoc(doc(db, 'users', editingEmployeeId), { permissions });
+        await updateDoc(doc(db, 'users', editingEmployeeId), {
+          permissions,
+          branch: assignedBranch,
+          branchName: assignedBranch
+        });
         editingEmployeeId = null;
-        showToast('✅ የሰራተኛ ፍቃድ ተሻሽሏል');
+        showToast('✅ የሰራተኛ መረጃ እና ቅርንጫፍ ተሻሽሏል');
         refreshExtraSettings();
         return;
       }
@@ -664,8 +709,16 @@ window.submitTenantPaymentRequest = async () => {
       }
 
       await setDoc(doc(db, 'users', uid), {
-        email, role: 'employee', tenantId, permissions,
-        active: true, isTempPassword: true, createdAt: serverTimestamp()
+        email,
+        role: 'employee',
+        tenantId,
+        branch: assignedBranch,
+        branchName: assignedBranch,
+        permissions,
+        active: true,
+        isTempPassword: true,
+        mustChangePassword: true,
+        createdAt: serverTimestamp()
       });
 
       showToast('✅ ሰራተኛ ተፈጥሯል');
@@ -780,6 +833,12 @@ window.submitTenantPaymentRequest = async () => {
 
     try {
       await updatePassword(auth.currentUser, newPass);
+      try {
+        await updateDoc(doc(db, 'users', auth.currentUser.uid), {
+          isTempPassword: false,
+          mustChangePassword: false
+        });
+      } catch (_) {}
       document.getElementById('newPassInput').value = '';
       document.getElementById('confirmPassInput').value = '';
       document.getElementById('currentPassInput').value = '';
@@ -790,6 +849,12 @@ window.submitTenantPaymentRequest = async () => {
           const cred = EmailAuthProvider.credential(auth.currentUser.email, currPass);
           await reauthenticateWithCredential(auth.currentUser, cred);
           await updatePassword(auth.currentUser, newPass);
+          try {
+            await updateDoc(doc(db, 'users', auth.currentUser.uid), {
+              isTempPassword: false,
+              mustChangePassword: false
+            });
+          } catch (_) {}
           document.getElementById('newPassInput').value = '';
           document.getElementById('confirmPassInput').value = '';
           document.getElementById('currentPassInput').value = '';
@@ -838,6 +903,7 @@ window.submitTenantPaymentRequest = async () => {
         state.tenantData = snap.data();
         const el = document.getElementById('supportInfoContent');
         if (el) el.innerHTML = renderSupportDetailsHtml();
+        refreshExtraSettings();
       }
     });
   }
