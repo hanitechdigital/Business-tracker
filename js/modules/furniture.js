@@ -1201,11 +1201,12 @@ function updateUnpaidDisplay() {
 }
 
 async function completeOrder() {
+async function completeOrder() {
   const isOrder = saleMode === 'order';
   const customer = isOrder ? (document.getElementById('orderCustomer')?.value.trim() || '') : '';
   const phone = isOrder ? (document.getElementById('orderPhone')?.value.trim() || '') : '';
   const jobNote = isOrder ? (document.getElementById('orderJobNote')?.value.trim() || '') : '';
-  const orderDate = document.getElementById('orderDate')?.value || '';
+  const orderDate = (document.getElementById('orderDate')?.value || '').trim() || todayStr();
   const paymentType = document.getElementById('orderPaymentType')?.value || 'cash';
 
   if (isOrder && !customer) {
@@ -1218,24 +1219,26 @@ async function completeOrder() {
     return showToast(furnLang === 'am' ? 'ጋሪው ባዶ ነው' : 'Cart is empty', 'error');
   }
 
-  const total = cart.reduce((s, c) => s + (c.price * c.qty), 0);
-  const paid = isOrder ? (parseFloat(document.getElementById('orderPaid')?.value) || 0) : total;
-  if (paid > total) {
+  const total = cart.reduce((s, c) => s + ((parseFloat(c.price) || 0) * (parseFloat(c.qty) || 0)), 0);
+  const rawPaid = isOrder ? parseFloat(document.getElementById('orderPaid')?.value) : total;
+  const paid = isNaN(rawPaid) ? 0 : Math.max(0, rawPaid);
+
+  if (paid > total + 0.0001) {
     return showToast(furnLang === 'am' ? 'የተከፈለው ከጠቅላላ መብለጥ አይችልም' : 'Paid amount cannot exceed total', 'error');
   }
 
   const unpaid = Math.max(0, total - paid);
 
   try {
-    if (customer && (isOrder || unpaid > 0.01)) {
-      await setDoc(
-        doc(db, 'customers', state.tenantId + '_' + customer),
-        { name: customer, phone, tenantId: state.tenantId, hasOrderOrDebt: true, createdAt: serverTimestamp() },
-        { merge: true }
-      );
-    }
+    const items = cart.map(c => ({
+      id: c.id,
+      name: c.name,
+      spec: c.spec || 'Ready Stock',
+      price: parseFloat(c.price) || 0,
+      qty: parseFloat(c.qty) || 1,
+      total: (parseFloat(c.price) || 0) * (parseFloat(c.qty) || 1)
+    }));
 
-    const items = cart.map(c => ({ id: c.id, name: c.name, spec: c.spec, price: c.price, qty: c.qty, total: c.price * c.qty }));
     await addDoc(collection(db, 'sales'), {
       tenantId: state.tenantId,
       entryType: isOrder ? 'order' : 'sale',
@@ -1252,10 +1255,26 @@ async function completeOrder() {
       createdAt: serverTimestamp()
     });
 
+    if (customer && (isOrder || unpaid > 0.01)) {
+      try {
+        await setDoc(
+          doc(db, 'customers', state.tenantId + '_' + customer),
+          { name: customer, phone, tenantId: state.tenantId, hasOrderOrDebt: true, createdAt: serverTimestamp() },
+          { merge: true }
+        );
+      } catch (custErr) {
+        console.warn('Customer doc sync warning:', custErr);
+      }
+    }
+
     for (const c of cart) {
       const prod = allItems.find(x => x.id === c.id);
       if (prod && typeof prod.stock === 'number' && prod.stock > 0) {
-        await updateDoc(doc(db, 'products', prod.id), { stock: Math.max(0, prod.stock - c.qty) });
+        try {
+          await updateDoc(doc(db, 'products', prod.id), { stock: Math.max(0, prod.stock - c.qty) });
+        } catch (stockErr) {
+          console.warn('Stock update warning:', stockErr);
+        }
       }
     }
 
@@ -1264,15 +1283,20 @@ async function completeOrder() {
         ? (isOrder ? '✅ ትዕዛዝ ተመዝግቧል' : '✅ ሽያጭ ተመዝግቧል')
         : (isOrder ? '✅ Order saved' : '✅ Sale completed')
     );
-    cart = []; renderCart();
+
+    cart = [];
+    renderCart();
     if (document.getElementById('orderCustomer')) document.getElementById('orderCustomer').value = '';
     if (document.getElementById('orderPhone')) document.getElementById('orderPhone').value = '';
     if (document.getElementById('orderJobNote')) document.getElementById('orderJobNote').value = '';
     if (document.getElementById('orderPaid')) document.getElementById('orderPaid').value = '';
     if (document.getElementById('orderDate')) document.getElementById('orderDate').value = todayStr();
     if (document.getElementById('orderPaymentType')) document.getElementById('orderPaymentType').value = 'cash';
-  } catch (e) { showToast('❌ ' + e.message, 'error'); }
+  } catch (e) {
+    showToast('❌ ' + e.message, 'error');
+  }
 }
+
 
 // ═══════════════════════════════════════════
 // 📜 SALES & ORDERS HISTORY (EDIT & DELETE)
