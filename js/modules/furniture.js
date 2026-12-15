@@ -27,6 +27,7 @@ let cart = [];
 let editingItemId = null;
 let editingCustomerName = null;
 let currentCustomerName = null;
+let editingSaleId = null;
 let saleMode = 'sale'; // 'sale' (ready-made) | 'order'
 let furnLang = 'am'; // 'am' | 'en'
 
@@ -44,6 +45,7 @@ let langObserver = null;
 const ITEM_MODAL_ID = 'furnitureItemModal';
 const PROFILE_MODAL_ID = 'customerProfileModal';
 const EDIT_CUSTOMER_MODAL_ID = 'editCustomerModal';
+const EDIT_SALE_MODAL_ID = 'editSaleModal';
 
 // ═══════════════════════════════════════════
 // 🌍 BILINGUAL DICTIONARY (AM / EN)
@@ -75,6 +77,8 @@ const I18N = {
     searchFurnPh: '🔍 የዕቃ ስም፣ ቁሳቁስ፣ ምድብ ፈልግ...',
     noFurnItems: 'ምንም የቤት/የቢሮ ዕቃ ወይም የእንጨት ሥራ የለም',
     stockLbl: 'ክምችት',
+    totalQtyLbl: 'ጠቅላላ ብዛት (Total Quantity)',
+    stockValueLbl: 'ጠቅላላ የክምችት ዋጋ (Stock Value)',
     modeSale: '🏷️ ሽያጭ (Ready-made)',
     modeOrder: '🛠️ ትዕዛዝ (Order)',
     customerLbl: '👤 ደንበኛ ስም *',
@@ -105,7 +109,10 @@ const I18N = {
     noOrders: '📜 ምንም ሽያጭ ወይም ትዕዛዝ የለም',
     paidLbl: 'ተከፍሏል',
     unpaidBadge: 'ቀሪ ዕዳ',
+    editSaleTitle: '✏️ ሽያጭ / ትዕዛዝ አስተካክል',
+    paidAmountInputLbl: '💰 የተከፈለ ገንዘብ (Paid Amount)',
     customersTitle: '👥 ደንበኞች (ትዕዛዝ እና ዕዳ ያላቸው)',
+    totalBalanceLbl: 'ጠቅላላ ቀሪ ዕዳ (Total Balance)',
     searchCustPh: '🔍 ደንበኛ ፈልግ...',
     noCustomers: '👥 ትዕዛዝ ወይም ዕዳ ያለው ደንበኛ የለም',
     salesCountLbl: 'ግዢዎች',
@@ -200,6 +207,8 @@ const I18N = {
     searchFurnPh: '🔍 Search furniture, material, category...',
     noFurnItems: 'No furniture or woodwork items found',
     stockLbl: 'Stock',
+    totalQtyLbl: 'Total Quantity',
+    stockValueLbl: 'Stock Value',
     modeSale: '🏷️ Sale (Ready-made)',
     modeOrder: '🛠️ Order',
     customerLbl: '👤 Customer *',
@@ -230,7 +239,10 @@ const I18N = {
     noOrders: '📜 No sales or orders found',
     paidLbl: 'Paid',
     unpaidBadge: 'Balance',
+    editSaleTitle: '✏️ Edit Sale / Order',
+    paidAmountInputLbl: '💰 Paid Amount',
     customersTitle: '👥 Customers (Orders & Balances)',
+    totalBalanceLbl: 'Total Balance',
     searchCustPh: '🔍 Search customer...',
     noCustomers: '👥 No customers with orders or balances',
     salesCountLbl: 'orders',
@@ -331,6 +343,8 @@ function applyLanguageToDOM() {
 
   setText('furnPanel1Title', t('furnTitle'));
   setText('furnAddItemBtn', t('addItemBtn'));
+  setText('stockTotalQtyLbl', t('totalQtyLbl'));
+  setText('stockTotalValueLbl', t('stockValueLbl'));
   setPh('searchFurnItem', t('searchFurnPh'));
 
   setText('modeSaleBtn', t('modeSale'));
@@ -365,6 +379,7 @@ function applyLanguageToDOM() {
   }
 
   setText('customersPanelTitle', t('customersTitle'));
+  setText('custTotalBalanceLbl', t('totalBalanceLbl'));
   setPh('searchCustomers', t('searchCustPh'));
 
   setText('expensesPanelTitle', t('expensesTitle'));
@@ -433,12 +448,24 @@ function applyLanguageToDOM() {
   setText('editCustPhoneLbl', t('phoneLbl'));
   setText('saveEditedCustBtn', t('saveChangesBtn'));
 
-  // Update active lang buttons
+  setText('editSaleModalTitle', t('editSaleTitle'));
+  setText('editSaleCustLbl', t('customerLbl'));
+  setText('editSalePhoneLbl', t('phoneLbl'));
+  setText('editSaleNoteLbl', t('jobNoteLbl'));
+  setText('editSaleDateLbl', t('dateLbl'));
+  setText('editSalePayTypeLbl', t('payTypeLbl'));
+  const editPaySel = document.getElementById('editSalePaymentType');
+  if (editPaySel && editPaySel.options.length >= 2) {
+    editPaySel.options[0].text = t('cashOpt');
+    editPaySel.options[1].text = t('transferOpt');
+  }
+  setText('editSalePaidLbl', t('paidAmountInputLbl'));
+  setText('saveEditedSaleBtn', t('saveChangesBtn'));
+
   document.querySelectorAll('[data-furn-lang]').forEach(btn => {
     btn.classList.toggle('active', btn.getAttribute('data-furn-lang') === furnLang);
   });
 
-  // Update nav labels if present in DOM
   const navMap = {
     panelMobileHome: t('navHome'),
     panel2: t('navSell'),
@@ -543,6 +570,34 @@ const FURNITURE_MODALS_HTML = `
     </div>
   </div>
 </div>
+
+<div class="modal-overlay" id="${EDIT_SALE_MODAL_ID}">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3 id="editSaleModalTitle">✏️ ሽያጭ / ትዕዛዝ አስተካክል</h3>
+      <button class="modal-close" onclick="window.closeEditSaleModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div id="editSaleTotalPreview" style="font-weight:800; font-size:15px; color:var(--primary); margin-bottom:10px;"></div>
+      <label class="field-label" id="editSaleCustLbl" style="margin-top:0;">👤 ደንበኛ ስም</label>
+      <input type="text" id="editSaleCustomer" placeholder="Customer name">
+      <label class="field-label" id="editSalePhoneLbl">📞 ስልክ ቁጥር</label>
+      <input type="text" id="editSalePhone" placeholder="+251...">
+      <label class="field-label" id="editSaleNoteLbl">🪵 የትዕዛዝ / የማድረሻ ማስታወሻ</label>
+      <input type="text" id="editSaleNote" placeholder="Note...">
+      <label class="field-label" id="editSaleDateLbl">📅 ቀን *</label>
+      <input type="date" id="editSaleDate">
+      <label class="field-label" id="editSalePayTypeLbl">💳 የክፍያ ዘዴ</label>
+      <select id="editSalePaymentType">
+        <option value="cash">💵 ጥሬ ገንዘብ (Cash)</option>
+        <option value="transfer">🏦 ባንክ ማስተላለፍ (Transfer)</option>
+      </select>
+      <label class="field-label" id="editSalePaidLbl">💰 የተከፈለ ገንዘብ (Paid Amount)</label>
+      <input type="number" id="editSalePaid" placeholder="0.00" step="any">
+      <button class="btn btn-success" id="saveEditedSaleBtn" onclick="window.saveEditedSale()" style="margin-top:14px;">💾 ለውጦችን አስቀምጥ</button>
+    </div>
+  </div>
+</div>
 `;
 
 // ═══════════════════════════════════════════
@@ -585,6 +640,10 @@ export const FurnitureModule = {
     { id: 'panel1', html: `
       <div class="card">
         <div class="card-title"><span id="furnPanel1Title">🛋️ የቤት ዕቃ እና የእንጨት ሥራ</span><button class="btn btn-primary btn-sm" id="furnAddItemBtn" onclick="window.openFurnItemModal()">➕ ዕቃ ጨምር</button></div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
+          <div class="summary-box blue" style="margin-bottom:0;"><div class="label" id="stockTotalQtyLbl">ጠቅላላ ብዛት (Total Quantity)</div><div class="value" id="stockTotalQty" style="font-size:20px;">0</div></div>
+          <div class="summary-box green" style="margin-bottom:0;"><div class="label" id="stockTotalValueLbl">ጠቅላላ የክምችት ዋጋ (Stock Value)</div><div class="value" id="stockTotalValue" style="font-size:20px;">0.00</div></div>
+        </div>
         <div class="filter-bar"><input type="text" id="searchFurnItem" placeholder="🔍 የዕቃ ስም፣ ቁሳቁስ፣ ምድብ ፈልግ..." oninput="window.fnItemSearch()"></div>
         <div id="furnItemListContainer"></div>
         <div class="pagination-controls" id="furnItemPagination"></div>
@@ -642,6 +701,7 @@ export const FurnitureModule = {
     { id: 'panelCustomers', html: `
       <div class="card">
         <div class="card-title"><span id="customersPanelTitle">👥 ደንበኞች (ትዕዛዝ እና ዕዳ ያላቸው)</span></div>
+        <div class="summary-box red" style="margin-bottom:14px;"><div class="label" id="custTotalBalanceLbl">ጠቅላላ ቀሪ ዕዳ (Total Balance)</div><div class="value" id="custTotalBalance" style="font-size:22px;">0.00 ETB</div></div>
         <div class="filter-bar"><input type="text" id="searchCustomers" placeholder="🔍 ደንበኛ ፈልግ..." oninput="window.fnCustomersSearch()"></div>
         <div id="customersListContainer"></div>
         <div class="pagination-controls" id="customersPagination"></div>
@@ -737,7 +797,8 @@ export const FurnitureModule = {
       if (
         !document.getElementById(ITEM_MODAL_ID) ||
         !document.getElementById(PROFILE_MODAL_ID) ||
-        !document.getElementById(EDIT_CUSTOMER_MODAL_ID)
+        !document.getElementById(EDIT_CUSTOMER_MODAL_ID) ||
+        !document.getElementById(EDIT_SALE_MODAL_ID)
       ) {
         modalHost.insertAdjacentHTML('beforeend', FURNITURE_MODALS_HTML);
       }
@@ -764,6 +825,10 @@ export const FurnitureModule = {
 
     window.setOrderDateFilter = setOrderDateFilter;
     window.renderOrders = renderOrders;
+    window.openEditSaleModal = openEditSaleModal;
+    window.closeEditSaleModal = closeEditSaleModal;
+    window.saveEditedSale = saveEditedSale;
+    window.deleteSaleOrder = deleteSaleOrder;
 
     window.renderCustomersList = renderCustomersList;
     window.showCustomerProfile = showCustomerProfile;
@@ -803,7 +868,6 @@ export const FurnitureModule = {
     setSaleMode('sale');
     applyLanguageToDOM();
 
-    // Watch external language changes (e.g. top-bar/core language toggle)
     langObserver = new MutationObserver(() => {
       const extLang = document.documentElement.getAttribute('lang') || localStorage.getItem('hanitech_lang') || state?.lang;
       if ((extLang === 'en' || extLang === 'am') && extLang !== furnLang) {
@@ -839,9 +903,10 @@ export const FurnitureModule = {
     document.getElementById(ITEM_MODAL_ID)?.remove();
     document.getElementById(PROFILE_MODAL_ID)?.remove();
     document.getElementById(EDIT_CUSTOMER_MODAL_ID)?.remove();
+    document.getElementById(EDIT_SALE_MODAL_ID)?.remove();
 
     allItems = []; allSales = []; allExpenses = []; allPayments = []; allCustomers = []; cart = [];
-    editingItemId = null; editingCustomerName = null; currentCustomerName = null;
+    editingItemId = null; editingCustomerName = null; currentCustomerName = null; editingSaleId = null;
     saleMode = 'sale';
     itemPage = 1; ordersPage = 1; customersPage = 1; expensesPage = 1;
     openCategories = new Set(); orderDateFilter = 'recent'; expenseDateFilter = 'recent'; reportType = 'daily';
@@ -851,7 +916,8 @@ export const FurnitureModule = {
       'openFurnItemModal', 'closeFurnItemModal', 'saveFurnItem', 'deleteFurnItem',
       'toggleCategory', 'renderFurnItemList', 'renderPOSProducts', 'addToCart', 'updateCartQty',
       'removeFromCart', 'clearCart', 'updateUnpaidDisplay', 'completeOrder', 'setOrderDateFilter',
-      'renderOrders', 'renderCustomersList', 'showCustomerProfile', 'closeCustomerProfile',
+      'renderOrders', 'openEditSaleModal', 'closeEditSaleModal', 'saveEditedSale', 'deleteSaleOrder',
+      'renderCustomersList', 'showCustomerProfile', 'closeCustomerProfile',
       'setPaymentType', 'recordPayment', 'editCustomer', 'closeEditCustomerModal',
       'saveEditedCustomer', 'deleteCustomer', 'addExpense', 'setExpenseDateFilter',
       'renderExpenses', 'deleteExpense', 'setReportType', 'renderReports', 'saveSettings',
@@ -916,6 +982,15 @@ function updateFurnCategories() {
   const cats = [...new Set(allItems.map(i => i.category).filter(Boolean))];
   const dl = document.getElementById('furnCategoryList');
   if (dl && cats.length > 0) dl.innerHTML = cats.map(c => `<option value="${esc(c)}">`).join('');
+}
+
+function updateStockSummary(filteredItems) {
+  const totalQty = filteredItems.reduce((s, i) => s + (parseFloat(i.stock) || 0), 0);
+  const totalValue = filteredItems.reduce((s, i) => s + ((parseFloat(i.stock) || 0) * (parseFloat(i.price) || 0)), 0);
+  const qtyEl = document.getElementById('stockTotalQty');
+  const valEl = document.getElementById('stockTotalValue');
+  if (qtyEl) qtyEl.textContent = Number.isInteger(totalQty) ? String(totalQty) : money(totalQty);
+  if (valEl) valEl.textContent = money(totalValue) + ' ETB';
 }
 
 // ═══════════════════════════════════════════
@@ -1000,6 +1075,8 @@ function renderFurnItemList() {
       (i.spec || '').toLowerCase().includes(search)
     );
   }
+
+  updateStockSummary(filtered);
 
   if (filtered.length === 0) {
     container.innerHTML = `<div style="text-align:center; padding:40px; color:var(--text-muted);"><div style="font-size:48px; margin-bottom:12px;">🛋️</div><div style="font-weight:600;">${t('noFurnItems')}</div></div>`;
@@ -1150,7 +1227,6 @@ async function completeOrder() {
   const unpaid = Math.max(0, total - paid);
 
   try {
-    // ወደ customer ታብ የሚገቡት order ያደረጉ ወይም ዕዳ (unpaid > 0.01) ያላቸው ብቻ ናቸው
     if (customer && (isOrder || unpaid > 0.01)) {
       await setDoc(
         doc(db, 'customers', state.tenantId + '_' + customer),
@@ -1199,7 +1275,7 @@ async function completeOrder() {
 }
 
 // ═══════════════════════════════════════════
-// 📜 SALES & ORDERS HISTORY
+// 📜 SALES & ORDERS HISTORY (EDIT & DELETE)
 // ═══════════════════════════════════════════
 function setOrderDateFilter(filter, btn) {
   orderDateFilter = filter;
@@ -1273,11 +1349,91 @@ function renderOrders() {
       <div class="order-card-items">${itemsList}</div>
       <div class="order-card-footer">
         <div><span class="order-card-total">${t('totalLbl')} ${money(o.total)} ETB</span><div style="margin-top:4px;"><span class="order-card-paid">✅ ${t('paidLbl')}: ${money(o.paidAmount || 0)}</span><span style="font-size:11px; color:var(--text-muted); margin-left:8px;">${o.paymentType === 'transfer' ? t('transferOpt') : t('cashOpt')}</span>${unpaid > 0.01 ? `<br><span class="order-card-unpaid">⚠️ ${t('unpaidBadge')}: ${money(unpaid)}</span>` : ''}</div></div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" onclick="window.openEditSaleModal('${o.id}')" style="background:rgba(59,130,246,0.12); color:var(--info); padding:6px 10px; border-radius:8px; border:none; cursor:pointer; font-size:12px; font-weight:600;">${t('editBtn')}</button>
+          <button type="button" onclick="window.deleteSaleOrder('${o.id}')" style="background:rgba(239,68,68,0.12); color:var(--danger); padding:6px 10px; border-radius:8px; border:none; cursor:pointer; font-size:12px; font-weight:600;">${t('deleteBtn')}</button>
+        </div>
       </div>
     </div>`;
   }).join('');
 
   renderPagination('ordersPagination', filtered.length, ordersPage, ordersPerPage, (p) => { ordersPage = p; renderOrders(); }, (pp) => { ordersPerPage = pp; ordersPage = 1; renderOrders(); });
+}
+
+function openEditSaleModal(id) {
+  const sale = allSales.find(s => s.id === id);
+  if (!sale) return;
+  editingSaleId = id;
+  document.getElementById('editSaleModalTitle').textContent = t('editSaleTitle');
+  document.getElementById('editSaleTotalPreview').textContent = `${t('totalLbl')} ${money(sale.total || 0)} ETB`;
+  document.getElementById('editSaleCustomer').value = sale.customer || '';
+  document.getElementById('editSalePhone').value = sale.customerPhone || '';
+  document.getElementById('editSaleNote').value = sale.jobNote || '';
+  document.getElementById('editSaleDate').value = sale.date || todayStr();
+  document.getElementById('editSalePaymentType').value = sale.paymentType || 'cash';
+  document.getElementById('editSalePaid').value = sale.paidAmount ?? (sale.total || 0);
+  document.getElementById('saveEditedSaleBtn').textContent = t('saveChangesBtn');
+  document.getElementById(EDIT_SALE_MODAL_ID)?.classList.add('open');
+}
+
+function closeEditSaleModal() {
+  document.getElementById(EDIT_SALE_MODAL_ID)?.classList.remove('open');
+  editingSaleId = null;
+}
+
+async function saveEditedSale() {
+  if (!editingSaleId) return;
+  const sale = allSales.find(s => s.id === editingSaleId);
+  if (!sale) return;
+
+  const customer = document.getElementById('editSaleCustomer').value.trim();
+  const customerPhone = document.getElementById('editSalePhone').value.trim();
+  const jobNote = document.getElementById('editSaleNote').value.trim();
+  const date = document.getElementById('editSaleDate').value;
+  const paymentType = document.getElementById('editSalePaymentType').value || 'cash';
+  const total = parseFloat(sale.total) || 0;
+  let paidAmount = parseFloat(document.getElementById('editSalePaid').value);
+  if (isNaN(paidAmount) || paidAmount < 0) paidAmount = 0;
+
+  if (!date) return showToast(furnLang === 'am' ? 'ቀን ያስፈልጋል' : 'Date is required', 'error');
+  if (paidAmount > total) return showToast(furnLang === 'am' ? 'የተከፈለው ከጠቅላላ መብለጥ አይችልም' : 'Paid amount cannot exceed total', 'error');
+
+  const unpaidAmount = Math.max(0, total - paidAmount);
+
+  try {
+    await updateDoc(doc(db, 'sales', editingSaleId), {
+      customer,
+      customerPhone,
+      jobNote,
+      date,
+      paymentType,
+      paidAmount,
+      unpaidAmount,
+      updatedAt: serverTimestamp()
+    });
+
+    if (customer && (sale.entryType === 'order' || unpaidAmount > 0.01)) {
+      await setDoc(
+        doc(db, 'customers', state.tenantId + '_' + customer),
+        { name: customer, phone: customerPhone, tenantId: state.tenantId, hasOrderOrDebt: true, updatedAt: serverTimestamp() },
+        { merge: true }
+      );
+    }
+
+    showToast(furnLang === 'am' ? '✅ ተሻሽሏል' : '✅ Updated');
+    closeEditSaleModal();
+  } catch (e) { showToast('❌ ' + e.message, 'error'); }
+}
+
+async function deleteSaleOrder(id) {
+  const sale = allSales.find(s => s.id === id);
+  const label = sale?.customer ? `${sale.customer} (${money(sale.total || 0)} ETB)` : `${money(sale?.total || 0)} ETB`;
+  const msg = furnLang === 'am' ? `"${label}" ሽያጭ/ትዕዛዝን ማጥፋት?` : `Delete sale/order "${label}"?`;
+  if (!confirm(msg)) return;
+  try {
+    await deleteDoc(doc(db, 'sales', id));
+    showToast(furnLang === 'am' ? '✅ ተጠፍቷል' : '✅ Deleted');
+  } catch (e) { showToast('❌ Error', 'error'); }
 }
 
 // ═══════════════════════════════════════════
@@ -1314,6 +1470,11 @@ function renderCustomersList() {
 
   let list = Object.values(map);
   if (search) list = list.filter(c => c.name.toLowerCase().includes(search));
+
+  const totalBalance = list.reduce((sum, c) => sum + getCustomerStats(c.name).totalDebt, 0);
+  const balEl = document.getElementById('custTotalBalance');
+  if (balEl) balEl.textContent = money(totalBalance) + ' ETB';
+
   if (list.length === 0) {
     el.innerHTML = `<div style="text-align:center; padding:40px; color:var(--text-muted);">${t('noCustomers')}</div>`;
     renderPagination('customersPagination', 0, customersPage, customersPerPage, (p) => { customersPage = p; renderCustomersList(); }, (pp) => { customersPerPage = pp; customersPage = 1; renderCustomersList(); });
