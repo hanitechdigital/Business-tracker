@@ -1,12 +1,22 @@
 // js/modules/furniture.js
 import { db } from '../firebase.js';
-import { collection, addDoc, query, where, serverTimestamp, doc, updateDoc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
+import {
+  collection,
+  addDoc,
+  query,
+  where,
+  serverTimestamp,
+  doc,
+  updateDoc,
+  setDoc,
+  deleteDoc,
+  onSnapshot
+} from "https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore.js";
 import { state, esc, escJs, money, todayStr, thisMonthStr, thisYearStr, showToast } from '../core.js';
 
 // ═══════════════════════════════════════════
 // 🌐 LOCAL STATE (የዚህ ሞጁል ብቻ)
 // ═══════════════════════════════════════════
-let allBranches = [];
 let allItems = [];
 let allSales = [];
 let allExpenses = [];
@@ -17,6 +27,8 @@ let cart = [];
 let editingItemId = null;
 let editingCustomerName = null;
 let currentCustomerName = null;
+let saleMode = 'sale'; // 'sale' (ready-made) | 'order'
+let furnLang = 'am'; // 'am' | 'en'
 
 let itemPage = 1, ordersPage = 1, customersPage = 1, expensesPage = 1;
 let itemPerPage = 10, ordersPerPage = 10, customersPerPage = 10, expensesPerPage = 10;
@@ -26,26 +38,459 @@ let orderDateFilter = 'recent';
 let expenseDateFilter = 'recent';
 let reportType = 'daily';
 
-let unsubBranches = null, unsubItems = null, unsubSales = null, unsubExpenses = null, unsubPayments = null, unsubCustomers = null;
+let unsubItems = null, unsubSales = null, unsubExpenses = null, unsubPayments = null, unsubCustomers = null;
+let langObserver = null;
 
 const ITEM_MODAL_ID = 'furnitureItemModal';
 const PROFILE_MODAL_ID = 'customerProfileModal';
 const EDIT_CUSTOMER_MODAL_ID = 'editCustomerModal';
 
+// ═══════════════════════════════════════════
+// 🌍 BILINGUAL DICTIONARY (AM / EN)
+// ═══════════════════════════════════════════
+const I18N = {
+  am: {
+    moduleName: 'የቤት ዕቃ እና የእንጨት ሥራ',
+    navHome: 'መነሻ',
+    navSell: 'ሽያጭ',
+    navSales: 'ሽያጭ እና ትዕዛዝ',
+    navCustomers: 'ደንበኞች',
+    navMore: 'ተጨማሪ',
+    navFurniture: 'ዕቃ እና ክምችት',
+    navExpenses: 'ወጪዎች',
+    navReports: 'ሪፖርት',
+    todaySummary: '📅 የዛሬ ማጠቃለያ',
+    salesLabel: 'ሽያጭ',
+    expensesLabel: 'ወጪ',
+    profitLabel: 'ትርፍ',
+    quickActions: '⚡ ፈጣን እርምጃዎች',
+    qaNewSaleOrder: 'አዲስ ሽያጭ / ትዕዛዝ',
+    qaFurniture: 'የቤት ዕቃ እና ክምችት',
+    qaSalesOrders: 'ሽያጭ እና ትዕዛዞች',
+    qaCustomers: 'ደንበኞች',
+    qaExpenses: 'ወጪዎች',
+    qaReports: 'ሪፖርቶች',
+    furnTitle: '🛋️ የቤት ዕቃ እና የእንጨት ሥራ',
+    addItemBtn: '➕ ዕቃ ጨምር',
+    searchFurnPh: '🔍 የዕቃ ስም፣ ቁሳቁስ፣ ምድብ ፈልግ...',
+    noFurnItems: 'ምንም የቤት/የቢሮ ዕቃ ወይም የእንጨት ሥራ የለም',
+    stockLbl: 'ክምችት',
+    modeSale: '🏷️ ሽያጭ (Ready-made)',
+    modeOrder: '🛠️ ትዕዛዝ (Order)',
+    customerLbl: '👤 ደንበኛ ስም *',
+    customerPh: 'የደንበኛ ስም ያስገቡ *',
+    phoneLbl: '📞 ስልክ ቁጥር',
+    phonePh: '+251...',
+    jobNoteLbl: '🪵 የትዕዛዝ / የማድረሻ ማስታወሻ',
+    jobNotePh: 'ለምሳሌ፡ ልዩ መጠን፣ ቀለም፣ የማድረሻ ቀን...',
+    dateLbl: '📅 ቀን *',
+    payTypeLbl: '💳 የክፍያ ዘዴ',
+    cashOpt: '💵 ጥሬ ገንዘብ (Cash)',
+    transferOpt: '🏦 ባንክ ማስተላለፍ (Transfer)',
+    totalLbl: 'ጠቅላላ ድምር:',
+    advancePaidLbl: '💰 የተከፈለ / ቅድመ ክፍያ',
+    balanceLbl: '📝 ቀሪ ገንዘብ / ዕዳ',
+    completeSaleBtn: '💸 ሽያጭ አጠናቅቅ',
+    completeOrderBtn: '🛠️ ትዕዛዝ መዝግብ',
+    clearBtn: '🗑️ አጽዳ',
+    cartEmpty: '🛒 ጋሪው ባዶ ነው',
+    searchProductPh: '🔍 ሶፋ፣ አልጋ፣ ጠረጴዛ፣ ቁም ሳጥን ፈልግ...',
+    noProducts: 'ምንም ዕቃ የለም',
+    ordersTitle: '📜 የሽያጭ እና የትዕዛዝ ታሪክ',
+    searchOrdersPh: '🔍 ደንበኛ ወይም ማስታወሻ ፈልግ...',
+    recentChip: 'የቅርብ ጊዜ',
+    dateChip: 'በቀን',
+    monthChip: 'በወር',
+    allChip: 'ሁሉም',
+    noOrders: '📜 ምንም ሽያጭ ወይም ትዕዛዝ የለም',
+    paidLbl: 'ተከፍሏል',
+    unpaidBadge: 'ቀሪ ዕዳ',
+    customersTitle: '👥 ደንበኞች (ትዕዛዝ እና ዕዳ ያላቸው)',
+    searchCustPh: '🔍 ደንበኛ ፈልግ...',
+    noCustomers: '👥 ትዕዛዝ ወይም ዕዳ ያለው ደንበኛ የለም',
+    salesCountLbl: 'ግዢዎች',
+    paidShortLbl: 'ተከፍሏል',
+    expensesTitle: '💸 ወጪዎች',
+    addExpenseTitle: '➕ ወጪ መዝግብ',
+    expCatLbl: '📁 ምድብ *',
+    expCatPh: 'ለምሳሌ፡ 🏠 ኪራይ፣ 🪵 እንጨት እና ኤምዲኤፍ',
+    expAmtLbl: '💰 መጠን (ETB) *',
+    expNoteLbl: '📝 ማስታወሻ',
+    expNotePh: 'ተጨማሪ ዝርዝር...',
+    saveExpenseBtn: '💾 ወጪ አስቀምጥ',
+    recentExpensesTitle: '📋 የቅርብ ጊዜ ወጪዎች',
+    searchExpPh: '🔍 ወጪ ፈልግ...',
+    noExpenses: '💸 ምንም ወጪ የለም',
+    filteredTodayLbl: 'የተመረጠ / ዛሬ',
+    allTimeLbl: 'በአጠቃላይ',
+    reportsTitle: '📊 ሪፖርቶች',
+    dailyTab: '📅 ዕለታዊ',
+    monthlyTab: '📆 ወርሃዊ',
+    yearlyTab: '📊 ዓመታዊ',
+    dailyLbl: 'ዕለታዊ',
+    monthlyLbl: 'ወርሃዊ',
+    yearlyLbl: 'ዓመታዊ',
+    revenueLbl: 'ገቢ',
+    profitCardLbl: 'ትርፍ',
+    unpaidCardLbl: 'ቀሪ ዕዳ / ባላንስ',
+    cashCardLbl: '💵 ጥሬ ገንዘብ',
+    transferCardLbl: '🏦 ማስተላለፍ',
+    settingsTitle: '⚙️ ቅንብሮች',
+    bizNameLbl: '🏢 የድርጅት ስም',
+    bizNamePh: 'የድርጅት ስም',
+    saveSettingsBtn: '💾 ቅንብር አስቀምጥ',
+    langCardTitle: '🌐 ቋንቋ (Language)',
+    themeCardTitle: '🎨 ገጽታ (Theme)',
+    lightBtn: '☀️ ብርሃን (Light)',
+    darkBtn: '🌙 ጨለማ (Dark)',
+    accountCardTitle: '🚪 መለያ (Account)',
+    signOutBtn: 'ውጣ (Sign Out)',
+    modalAddFurn: '➕ የቤት ዕቃ / የእንጨት ሥራ ጨምር',
+    modalEditFurn: '✏️ የቤት ዕቃ / የእንጨት ሥራ አስተካክል',
+    modalCatLbl: '📁 ምድብ (Category) *',
+    modalCatPh: 'ለምሳሌ፡ ሳሎን እና ሶፋ፣ መኝታ ቤት፣ የቢሮ',
+    modalNameLbl: '🛋️ የዕቃ / የሥራ ስም *',
+    modalNamePh: 'ለምሳሌ፡ ኤል-ሼፕ ሶፋ / አልጋ / የቢሮ ጠረጴዛ',
+    modalSpecLbl: '🪵 ቁሳቁስ / ዓይነት',
+    modalSpecPh: 'ለምሳሌ፡ ዝግጁ (Ready Stock)፣ ትዕዛዝ (Custom Order)',
+    modalPriceLbl: '💰 ዋጋ (ETB) *',
+    modalStockLbl: '📦 የክምችት ብዛት',
+    saveBtn: '💾 አስቀምጥ',
+    updateBtn: '💾 አዘምን',
+    profileTitle: '👤 የደንበኛ መገለጫ (Profile)',
+    recordPayTitle: '💰 ክፍያ መዝግብ',
+    amountLbl: 'መጠን (ETB) *',
+    recordPayBtn: '💾 ክፍያ አስቀምጥ',
+    purchaseHistTitle: '📜 የግዢ እና የትዕዛዝ ታሪክ',
+    noPurchaseHist: 'ምንም ግዢ ወይም ትዕዛዝ የለም',
+    editBtn: '✏️ አስተካክል',
+    deleteBtn: '🗑️ ሰርዝ',
+    editCustTitle: '✏️ ደንበኛ አስተካክል',
+    saveChangesBtn: '💾 ለውጦችን አስቀምጥ',
+    showLbl: 'አሳይ',
+    totalLblShort: 'ጠቅላላ',
+    pageLbl: 'ገጽ',
+    ofLbl: 'ከ',
+    prevBtn: '← ቀዳሚ',
+    nextBtn: 'ቀጣይ →'
+  },
+  en: {
+    moduleName: 'Furniture & Woodwork',
+    navHome: 'Home',
+    navSell: 'Sell',
+    navSales: 'Sales',
+    navCustomers: 'Customers',
+    navMore: 'More',
+    navFurniture: 'Furniture',
+    navExpenses: 'Expenses',
+    navReports: 'Reports',
+    todaySummary: "📅 Today's Summary",
+    salesLabel: 'Sales',
+    expensesLabel: 'Expenses',
+    profitLabel: 'Profit',
+    quickActions: '⚡ Quick Actions',
+    qaNewSaleOrder: 'New Sale / Order',
+    qaFurniture: 'Furniture & Stock',
+    qaSalesOrders: 'Sales & Orders',
+    qaCustomers: 'Customers',
+    qaExpenses: 'Expenses',
+    qaReports: 'Reports',
+    furnTitle: '🛋️ Furniture & Woodwork',
+    addItemBtn: '➕ Add Item',
+    searchFurnPh: '🔍 Search furniture, material, category...',
+    noFurnItems: 'No furniture or woodwork items found',
+    stockLbl: 'Stock',
+    modeSale: '🏷️ Sale (Ready-made)',
+    modeOrder: '🛠️ Order',
+    customerLbl: '👤 Customer *',
+    customerPh: 'Customer name *',
+    phoneLbl: '📞 Phone',
+    phonePh: '+251...',
+    jobNoteLbl: '🪵 Order / Delivery Note',
+    jobNotePh: 'e.g. Custom size, color, delivery date...',
+    dateLbl: '📅 Date *',
+    payTypeLbl: '💳 Payment Type',
+    cashOpt: '💵 Cash',
+    transferOpt: '🏦 Transfer',
+    totalLbl: 'Total:',
+    advancePaidLbl: '💰 Advance / Paid Amount',
+    balanceLbl: '📝 Balance / Unpaid',
+    completeSaleBtn: '💸 Complete Sale',
+    completeOrderBtn: '🛠️ Save Order',
+    clearBtn: '🗑️ Clear',
+    cartEmpty: '🛒 Cart is empty',
+    searchProductPh: '🔍 Search sofa, bed, table, cabinet...',
+    noProducts: 'No items found',
+    ordersTitle: '📜 Sales & Orders',
+    searchOrdersPh: '🔍 Search customer or note...',
+    recentChip: 'Recent',
+    dateChip: 'Date',
+    monthChip: 'Month',
+    allChip: 'All',
+    noOrders: '📜 No sales or orders found',
+    paidLbl: 'Paid',
+    unpaidBadge: 'Balance',
+    customersTitle: '👥 Customers (Orders & Balances)',
+    searchCustPh: '🔍 Search customer...',
+    noCustomers: '👥 No customers with orders or balances',
+    salesCountLbl: 'orders',
+    paidShortLbl: 'paid',
+    expensesTitle: '💸 Expenses',
+    addExpenseTitle: '➕ Add Expense',
+    expCatLbl: '📁 Category *',
+    expCatPh: 'e.g. 🏠 Rent, 🪵 Timber & MDF',
+    expAmtLbl: '💰 Amount (ETB) *',
+    expNoteLbl: '📝 Note',
+    expNotePh: 'Additional details...',
+    saveExpenseBtn: '💾 Save Expense',
+    recentExpensesTitle: '📋 Recent Expenses',
+    searchExpPh: '🔍 Search...',
+    noExpenses: '💸 No expenses found',
+    filteredTodayLbl: 'Filtered / Today',
+    allTimeLbl: 'All Time',
+    reportsTitle: '📊 Reports',
+    dailyTab: '📅 Daily',
+    monthlyTab: '📆 Monthly',
+    yearlyTab: '📊 Yearly',
+    dailyLbl: 'Daily',
+    monthlyLbl: 'Monthly',
+    yearlyLbl: 'Yearly',
+    revenueLbl: 'Revenue',
+    profitCardLbl: 'Profit',
+    unpaidCardLbl: 'Unpaid / Balance',
+    cashCardLbl: '💵 Cash',
+    transferCardLbl: '🏦 Transfer',
+    settingsTitle: '⚙️ Settings',
+    bizNameLbl: '🏢 Business Name',
+    bizNamePh: 'Business name',
+    saveSettingsBtn: '💾 Save Settings',
+    langCardTitle: '🌐 Language',
+    themeCardTitle: '🎨 Theme',
+    lightBtn: '☀️ Light',
+    darkBtn: '🌙 Dark',
+    accountCardTitle: '🚪 Account',
+    signOutBtn: 'Sign Out',
+    modalAddFurn: '➕ Add Furniture / Woodwork',
+    modalEditFurn: '✏️ Edit Furniture / Woodwork',
+    modalCatLbl: '📁 Category *',
+    modalCatPh: 'e.g. Living Room & Sofa, Bedroom, Office',
+    modalNameLbl: '🛋️ Item / Woodwork Name *',
+    modalNamePh: 'e.g. L-Shape Sofa / Bed / Office Desk',
+    modalSpecLbl: '🪵 Material / Type',
+    modalSpecPh: 'e.g. Ready Stock, Custom Order, MDF, Wood',
+    modalPriceLbl: '💰 Price (ETB) *',
+    modalStockLbl: '📦 Stock Quantity',
+    saveBtn: '💾 Save',
+    updateBtn: '💾 Update',
+    profileTitle: '👤 Customer Profile',
+    recordPayTitle: '💰 Record Payment',
+    amountLbl: 'Amount (ETB) *',
+    recordPayBtn: '💾 Record Payment',
+    purchaseHistTitle: '📜 Purchase & Order History',
+    noPurchaseHist: 'No purchase or order history',
+    editBtn: '✏️ Edit',
+    deleteBtn: '🗑️ Delete',
+    editCustTitle: '✏️ Edit Customer',
+    saveChangesBtn: '💾 Save Changes',
+    showLbl: 'Show',
+    totalLblShort: 'total',
+    pageLbl: 'Page',
+    ofLbl: 'of',
+    prevBtn: '← Prev',
+    nextBtn: 'Next →'
+  }
+};
+
+function t(key) {
+  return (I18N[furnLang] && I18N[furnLang][key]) || I18N.am[key] || I18N.en[key] || key;
+}
+
+function detectInitialLang() {
+  const saved = localStorage.getItem('hanitech_lang') || localStorage.getItem('furn_lang') || state?.lang;
+  if (saved === 'en' || saved === 'am') {
+    furnLang = saved;
+    if (state) state.lang = saved;
+  }
+}
+
+function applyLanguageToDOM() {
+  const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  const setPh = (id, val) => { const el = document.getElementById(id); if (el) el.placeholder = val; };
+
+  setText('furnMobSummaryTitle', t('todaySummary'));
+  setText('furnMobSalesLbl', t('salesLabel'));
+  setText('furnMobExpLbl', t('expensesLabel'));
+  setText('furnMobProfitLbl', t('profitLabel'));
+  setText('furnQaHeading', t('quickActions'));
+  setText('qaNewSaleOrderLbl', t('qaNewSaleOrder'));
+  setText('qaFurnitureLbl', t('qaFurniture'));
+  setText('qaSalesOrdersLbl', t('qaSalesOrders'));
+  setText('qaCustomersLbl', t('qaCustomers'));
+  setText('qaExpensesLbl', t('qaExpenses'));
+  setText('qaReportsLbl', t('qaReports'));
+
+  setText('furnPanel1Title', t('furnTitle'));
+  setText('furnAddItemBtn', t('addItemBtn'));
+  setPh('searchFurnItem', t('searchFurnPh'));
+
+  setText('modeSaleBtn', t('modeSale'));
+  setText('modeOrderBtn', t('modeOrder'));
+  setText('posCustLbl', t('customerLbl'));
+  setPh('orderCustomer', t('customerPh'));
+  setText('posPhoneLbl', t('phoneLbl'));
+  setPh('orderPhone', t('phonePh'));
+  setText('posJobNoteLbl', t('jobNoteLbl'));
+  setPh('orderJobNote', t('jobNotePh'));
+  setText('posDateLbl', t('dateLbl'));
+  setText('posPayTypeLbl', t('payTypeLbl'));
+  const paySel = document.getElementById('orderPaymentType');
+  if (paySel && paySel.options.length >= 2) {
+    paySel.options[0].text = t('cashOpt');
+    paySel.options[1].text = t('transferOpt');
+  }
+  setText('posTotalLbl', t('totalLbl'));
+  setText('posPaidLbl', t('advancePaidLbl'));
+  setText('completeOrderBtn', saleMode === 'order' ? t('completeOrderBtn') : t('completeSaleBtn'));
+  setText('clearCartBtn', t('clearBtn'));
+  setPh('searchProduct', t('searchProductPh'));
+
+  setText('ordersPanelTitle', t('ordersTitle'));
+  setPh('searchOrders', t('searchOrdersPh'));
+  const chips = document.querySelectorAll('#orderDateChips .date-chip');
+  if (chips.length >= 4) {
+    chips[0].textContent = t('recentChip');
+    chips[1].textContent = t('dateChip');
+    chips[2].textContent = t('monthChip');
+    chips[3].textContent = t('allChip');
+  }
+
+  setText('customersPanelTitle', t('customersTitle'));
+  setPh('searchCustomers', t('searchCustPh'));
+
+  setText('expensesPanelTitle', t('expensesTitle'));
+  setText('addExpenseHeading', t('addExpenseTitle'));
+  setText('expCatLbl', t('expCatLbl'));
+  setPh('expCategory', t('expCatPh'));
+  setText('expAmtLbl', t('expAmtLbl'));
+  setText('expDateLbl', t('dateLbl'));
+  setText('expNoteLbl', t('expNoteLbl'));
+  setPh('expNote', t('expNotePh'));
+  setText('saveExpenseBtn', t('saveExpenseBtn'));
+  setText('recentExpensesHeading', t('recentExpensesTitle'));
+  setPh('searchExpense', t('searchExpPh'));
+  const expChips = document.querySelectorAll('#panel4 .date-chip');
+  if (expChips.length >= 4) {
+    expChips[0].textContent = t('recentChip');
+    expChips[1].textContent = t('dateChip');
+    expChips[2].textContent = t('monthChip');
+    expChips[3].textContent = t('allChip');
+  }
+  setText('expFilteredLbl', t('filteredTodayLbl'));
+  setText('expAllLbl', t('allTimeLbl'));
+
+  setText('reportsPanelTitle', t('reportsTitle'));
+  const repTabs = document.querySelectorAll('.report-type-tab');
+  if (repTabs.length >= 3) {
+    repTabs[0].textContent = t('dailyTab');
+    repTabs[1].textContent = t('monthlyTab');
+    repTabs[2].textContent = t('yearlyTab');
+  }
+  setText('repRevLbl', t('revenueLbl'));
+  setText('repExpLbl', t('expensesLabel'));
+  setText('repProfLbl', t('profitCardLbl'));
+  setText('repUnpaidLbl', t('unpaidCardLbl'));
+  setText('repCashLbl', t('cashCardLbl'));
+  setText('repTransferLbl', t('transferCardLbl'));
+
+  setText('settingsPanelTitle', t('settingsTitle'));
+  setText('setBizNameLbl', t('bizNameLbl'));
+  setPh('settingBizName', t('bizNamePh'));
+  setText('setBizPhoneLbl', t('phoneLbl'));
+  setPh('settingBizPhone', t('phonePh'));
+  setText('saveSettingsBtn', t('saveSettingsBtn'));
+  setText('langCardTitle', t('langCardTitle'));
+  setText('themeCardTitle', t('themeCardTitle'));
+  setText('themeLightBtn', t('lightBtn'));
+  setText('themeDarkBtn', t('darkBtn'));
+  setText('accountCardTitle', t('accountCardTitle'));
+  setText('signOutBtn', t('signOutBtn'));
+
+  // Modals
+  setText('furnItemModalTitle', editingItemId ? t('modalEditFurn') : t('modalAddFurn'));
+  setText('modalCatLbl', t('modalCatLbl'));
+  setPh('furnItemCategory', t('modalCatPh'));
+  setText('modalNameLbl', t('modalNameLbl'));
+  setPh('furnItemName', t('modalNamePh'));
+  setText('modalSpecLbl', t('modalSpecLbl'));
+  setPh('furnItemSpec', t('modalSpecPh'));
+  setText('modalPriceLbl', t('modalPriceLbl'));
+  setText('modalStockLbl', t('modalStockLbl'));
+  setText('saveFurnItemBtn', editingItemId ? t('updateBtn') : t('saveBtn'));
+
+  setText('profileModalTitle', t('profileTitle'));
+  setText('editCustModalTitle', t('editCustTitle'));
+  setText('editCustNameLbl', t('customerLbl'));
+  setText('editCustPhoneLbl', t('phoneLbl'));
+  setText('saveEditedCustBtn', t('saveChangesBtn'));
+
+  // Update active lang buttons
+  document.querySelectorAll('[data-furn-lang]').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-furn-lang') === furnLang);
+  });
+
+  // Update nav labels if present in DOM
+  const navMap = {
+    panelMobileHome: t('navHome'),
+    panel2: t('navSell'),
+    panel3: t('navSales'),
+    panelCustomers: t('navCustomers'),
+    panel8: t('navMore'),
+    panel1: t('navFurniture'),
+    panel4: t('navExpenses'),
+    panel6: t('navReports')
+  };
+  Object.entries(navMap).forEach(([panelId, label]) => {
+    document.querySelectorAll(`[data-page="${panelId}"], [onclick*="'${panelId}'"]`).forEach(el => {
+      const span = el.querySelector('span:last-child') || el.querySelector('.nav-label');
+      if (span) span.textContent = label;
+    });
+  });
+}
+
+function setFurnLang(lang) {
+  furnLang = lang === 'en' ? 'en' : 'am';
+  if (state) state.lang = furnLang;
+  localStorage.setItem('hanitech_lang', furnLang);
+  localStorage.setItem('furn_lang', furnLang);
+  document.documentElement.setAttribute('lang', furnLang);
+
+  applyLanguageToDOM();
+  updateSaleModeUI();
+  renderCart();
+  renderFurnItemList();
+  renderPOSProducts();
+  renderOrders();
+  renderCustomersList();
+  renderExpenses();
+  renderReports();
+  updateMobileHome();
+  if (currentCustomerName) showCustomerProfile(currentCustomerName);
+}
+
+function toggleFurnLang() {
+  setFurnLang(furnLang === 'am' ? 'en' : 'am');
+}
+
 const FURNITURE_MODALS_HTML = `
 <div class="modal-overlay" id="${ITEM_MODAL_ID}">
   <div class="modal-content">
     <div class="modal-header">
-      <h3 id="furnItemModalTitle">➕ Add Furniture / Woodwork</h3>
+      <h3 id="furnItemModalTitle">➕ የቤት ዕቃ / የእንጨት ሥራ ጨምር</h3>
       <button class="modal-close" onclick="window.closeFurnItemModal()">×</button>
     </div>
     <div class="modal-body">
-      <div id="furnItemBranchSection" style="display:none;">
-        <label class="field-label" style="margin-top:0;">🏢 Branch *</label>
-        <select id="furnItemBranch"></select>
-      </div>
-      <label class="field-label" style="margin-top:0;">📁 Category *</label>
-      <input list="furnCategoryList" id="furnItemCategory" placeholder="e.g. Living Room & Sofa, Bedroom, Office">
+      <label class="field-label" id="modalCatLbl" style="margin-top:0;">📁 ምድብ (Category) *</label>
+      <input list="furnCategoryList" id="furnItemCategory" placeholder="ለምሳሌ፡ ሳሎን እና ሶፋ፣ መኝታ ቤት፣ የቢሮ">
       <datalist id="furnCategoryList">
         <option value="Living Room & Sofa">
         <option value="Bedroom">
@@ -53,10 +498,10 @@ const FURNITURE_MODALS_HTML = `
         <option value="Dining & Kitchen">
         <option value="Custom Woodwork">
       </datalist>
-      <label class="field-label">🛋️ Item / Woodwork Name *</label>
-      <input type="text" id="furnItemName" placeholder="e.g. L-Shape Sofa / አልጋ / የቢሮ ጠረጴዛ / ቁም ሳጥን">
-      <label class="field-label">🪵 Material / Order Mode (ቁሳቁስ / ዓይነት)</label>
-      <input list="furnSpecList" id="furnItemSpec" placeholder="e.g. Ready Stock, Custom Order, MDF, Wood">
+      <label class="field-label" id="modalNameLbl">🛋️ የዕቃ / የሥራ ስም *</label>
+      <input type="text" id="furnItemName" placeholder="ለምሳሌ፡ ኤል-ሼፕ ሶፋ / አልጋ / የቢሮ ጠረጴዛ / ቁም ሳጥን">
+      <label class="field-label" id="modalSpecLbl">🪵 ቁሳቁስ / ዓይነት</label>
+      <input list="furnSpecList" id="furnItemSpec" placeholder="ለምሳሌ፡ ዝግጁ (Ready Stock)፣ ትዕዛዝ (Custom Order)">
       <datalist id="furnSpecList">
         <option value="Ready Stock">
         <option value="Custom Order">
@@ -64,11 +509,11 @@ const FURNITURE_MODALS_HTML = `
         <option value="MDF / Veneer">
         <option value="Fabric / Leather">
       </datalist>
-      <label class="field-label">💰 Price (ETB) *</label>
+      <label class="field-label" id="modalPriceLbl">💰 ዋጋ (ETB) *</label>
       <input type="number" id="furnItemPrice" placeholder="0.00" step="any">
-      <label class="field-label">📦 Stock Quantity</label>
+      <label class="field-label" id="modalStockLbl">📦 የክምችት ብዛት</label>
       <input type="number" id="furnItemStock" placeholder="0" step="any">
-      <button class="btn btn-success" onclick="window.saveFurnItem()" id="saveFurnItemBtn">💾 Save</button>
+      <button class="btn btn-success" onclick="window.saveFurnItem()" id="saveFurnItemBtn">💾 አስቀምጥ</button>
     </div>
   </div>
 </div>
@@ -76,7 +521,7 @@ const FURNITURE_MODALS_HTML = `
 <div class="modal-overlay" id="${PROFILE_MODAL_ID}">
   <div class="modal-content">
     <div class="modal-header">
-      <h3>👤 Customer Profile</h3>
+      <h3 id="profileModalTitle">👤 የደንበኛ መገለጫ (Profile)</h3>
       <button class="modal-close" onclick="window.closeCustomerProfile()">×</button>
     </div>
     <div class="modal-body" id="customerProfileBody"></div>
@@ -86,15 +531,15 @@ const FURNITURE_MODALS_HTML = `
 <div class="modal-overlay" id="${EDIT_CUSTOMER_MODAL_ID}">
   <div class="modal-content">
     <div class="modal-header">
-      <h3>✏️ Edit Customer</h3>
+      <h3 id="editCustModalTitle">✏️ ደንበኛ አስተካክል</h3>
       <button class="modal-close" onclick="window.closeEditCustomerModal()">×</button>
     </div>
     <div class="modal-body">
-      <label class="field-label" style="margin-top:0;">👤 Customer Name *</label>
+      <label class="field-label" id="editCustNameLbl" style="margin-top:0;">👤 ደንበኛ ስም *</label>
       <input type="text" id="editCustName" placeholder="Customer name">
-      <label class="field-label">📞 Phone</label>
+      <label class="field-label" id="editCustPhoneLbl">📞 ስልክ ቁጥር</label>
       <input type="text" id="editCustPhone" placeholder="+251...">
-      <button class="btn btn-success" onclick="window.saveEditedCustomer()">💾 Save Changes</button>
+      <button class="btn btn-success" id="saveEditedCustBtn" onclick="window.saveEditedCustomer()">💾 ለውጦችን አስቀምጥ</button>
     </div>
   </div>
 </div>
@@ -107,40 +552,40 @@ export const FurnitureModule = {
   name: 'Furniture & Woodwork',
   icon: '🛋️',
   navItems: [
-    { id: 'panelMobileHome', label: 'Home', icon: '🏠', default: true },
-    { id: 'panel2', label: 'Sell', icon: '🛒' },
-    { id: 'panel3', label: 'Sales', icon: '📜' },
-    { id: 'panelCustomers', label: 'Customers', icon: '👥' },
-    { id: 'panel8', label: 'More', icon: '⚙️' },
+    { id: 'panelMobileHome', label: 'መነሻ', icon: '🏠', default: true },
+    { id: 'panel2', label: 'ሽያጭ', icon: '🛒' },
+    { id: 'panel3', label: 'ሽያጭ እና ትዕዛዝ', icon: '📜' },
+    { id: 'panelCustomers', label: 'ደንበኞች', icon: '👥' },
+    { id: 'panel8', label: 'ተጨማሪ', icon: '⚙️' },
     // ከዚህ በታች ያሉት በሞባይል ማውጫ ላይ አይታዩም (slice(0, 5))
-    { id: 'panel1', label: 'Furniture', icon: '🛋️' },
-    { id: 'panel4', label: 'Expenses', icon: '💸' },
-    { id: 'panel6', label: 'Reports', icon: '📊' }
+    { id: 'panel1', label: 'ዕቃ እና ክምችት', icon: '🛋️' },
+    { id: 'panel4', label: 'ወጪዎች', icon: '💸' },
+    { id: 'panel6', label: 'ሪፖርት', icon: '📊' }
   ],
   panels: [
     { id: 'panelMobileHome', html: `
       <div class="mobile-summary-card">
-        <div style="font-size: 13px; font-weight: 700; margin-bottom: 16px; opacity: 0.9;">📅 Today's Summary</div>
+        <div id="furnMobSummaryTitle" style="font-size: 13px; font-weight: 700; margin-bottom: 16px; opacity: 0.9;">📅 የዛሬ ማጠቃለያ</div>
         <div class="mobile-summary-row">
-          <div class="mobile-summary-item"><div class="lbl">Sales</div><div class="val green" id="mobTodaySales">0.00</div></div>
-          <div class="mobile-summary-item"><div class="lbl">Expenses</div><div class="val red" id="mobTodayExpenses">0.00</div></div>
-          <div class="mobile-summary-item"><div class="lbl">Profit</div><div class="val blue" id="mobTodayProfit">0.00</div></div>
+          <div class="mobile-summary-item"><div class="lbl" id="furnMobSalesLbl">ሽያጭ</div><div class="val green" id="mobTodaySales">0.00</div></div>
+          <div class="mobile-summary-item"><div class="lbl" id="furnMobExpLbl">ወጪ</div><div class="val red" id="mobTodayExpenses">0.00</div></div>
+          <div class="mobile-summary-item"><div class="lbl" id="furnMobProfitLbl">ትርፍ</div><div class="val blue" id="mobTodayProfit">0.00</div></div>
         </div>
       </div>
-      <h3 style="font-size: 16px; font-weight: 800; color: var(--text-main); margin-bottom: 16px;">⚡ Quick Actions</h3>
+      <h3 id="furnQaHeading" style="font-size: 16px; font-weight: 800; color: var(--text-main); margin-bottom: 16px;">⚡ ፈጣን እርምጃዎች</h3>
       <div class="qa-grid">
-        <div class="qa-card" onclick="switchPage('panel2', null)"><div class="qa-icon" style="background:rgba(245,158,11,0.1); color:var(--warning);">🛒</div><div class="qa-title">New Sale / Order</div></div>
-        <div class="qa-card" onclick="switchPage('panel1', null)"><div class="qa-icon" style="background:rgba(59,130,246,0.1); color:var(--info);">🛋️</div><div class="qa-title">Furniture & Stock</div></div>
-        <div class="qa-card" onclick="switchPage('panel3', null)"><div class="qa-icon" style="background:rgba(16,185,129,0.1); color:var(--success);">📜</div><div class="qa-title">Sales & Orders</div></div>
-        <div class="qa-card" onclick="switchPage('panelCustomers', null)"><div class="qa-icon" style="background:rgba(139,92,246,0.1); color:#8b5cf6;">👥</div><div class="qa-title">Customers</div></div>
-        <div class="qa-card" onclick="switchPage('panel4', null)"><div class="qa-icon" style="background:rgba(239,68,68,0.1); color:var(--danger);">💸</div><div class="qa-title">Expenses</div></div>
-        <div class="qa-card" onclick="switchPage('panel6', null)"><div class="qa-icon" style="background:rgba(59,130,246,0.1); color:var(--info);">📊</div><div class="qa-title">Reports</div></div>
+        <div class="qa-card" onclick="switchPage('panel2', null)"><div class="qa-icon" style="background:rgba(245,158,11,0.1); color:var(--warning);">🛒</div><div class="qa-title" id="qaNewSaleOrderLbl">አዲስ ሽያጭ / ትዕዛዝ</div></div>
+        <div class="qa-card" onclick="switchPage('panel1', null)"><div class="qa-icon" style="background:rgba(59,130,246,0.1); color:var(--info);">🛋️</div><div class="qa-title" id="qaFurnitureLbl">የቤት ዕቃ እና ክምችት</div></div>
+        <div class="qa-card" onclick="switchPage('panel3', null)"><div class="qa-icon" style="background:rgba(16,185,129,0.1); color:var(--success);">📜</div><div class="qa-title" id="qaSalesOrdersLbl">ሽያጭ እና ትዕዛዞች</div></div>
+        <div class="qa-card" onclick="switchPage('panelCustomers', null)"><div class="qa-icon" style="background:rgba(139,92,246,0.1); color:#8b5cf6;">👥</div><div class="qa-title" id="qaCustomersLbl">ደንበኞች</div></div>
+        <div class="qa-card" onclick="switchPage('panel4', null)"><div class="qa-icon" style="background:rgba(239,68,68,0.1); color:var(--danger);">💸</div><div class="qa-title" id="qaExpensesLbl">ወጪዎች</div></div>
+        <div class="qa-card" onclick="switchPage('panel6', null)"><div class="qa-icon" style="background:rgba(59,130,246,0.1); color:var(--info);">📊</div><div class="qa-title" id="qaReportsLbl">ሪፖርቶች</div></div>
       </div>
     `},
     { id: 'panel1', html: `
       <div class="card">
-        <div class="card-title"><span>🛋️ Furniture & Woodwork</span><button class="btn btn-primary btn-sm" onclick="window.openFurnItemModal()">➕ Add Item</button></div>
-        <div class="filter-bar"><input type="text" id="searchFurnItem" placeholder="🔍 Search furniture, material, category..." oninput="window.fnItemSearch()"></div>
+        <div class="card-title"><span id="furnPanel1Title">🛋️ የቤት ዕቃ እና የእንጨት ሥራ</span><button class="btn btn-primary btn-sm" id="furnAddItemBtn" onclick="window.openFurnItemModal()">➕ ዕቃ ጨምር</button></div>
+        <div class="filter-bar"><input type="text" id="searchFurnItem" placeholder="🔍 የዕቃ ስም፣ ቁሳቁስ፣ ምድብ ፈልግ..." oninput="window.fnItemSearch()"></div>
         <div id="furnItemListContainer"></div>
         <div class="pagination-controls" id="furnItemPagination"></div>
       </div>
@@ -149,38 +594,45 @@ export const FurnitureModule = {
       <div class="pos-layout">
         <div class="pos-cart">
           <div class="pos-cart-header">
-            <div id="posBranchSection" style="display:none; margin-bottom:12px;"><label class="field-label" style="margin-top:0;">🏢 Branch *</label><select id="orderBranch" style="margin-bottom:8px;"></select></div>
-            <label class="field-label" style="margin-top:0;">👤 Customer *</label>
-            <input type="text" id="orderCustomer" placeholder="Customer name *" list="customerList" style="margin-bottom:8px;"><datalist id="customerList"></datalist>
-            <label class="field-label">📞 Phone</label><input type="text" id="orderPhone" placeholder="+251..." style="margin-bottom:8px;">
-            <label class="field-label">🪵 Order / Delivery Note</label><input type="text" id="orderJobNote" placeholder="e.g. Custom size, color, delivery date..." style="margin-bottom:8px;">
-            <label class="field-label">📅 Date *</label><input type="date" id="orderDate" style="margin-bottom:8px;">
-            <label class="field-label">💳 Payment Type</label><select id="orderPaymentType" style="margin-bottom:8px;"><option value="cash">💵 Cash</option><option value="transfer">🏦 Transfer</option></select>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
+              <button type="button" class="btn btn-primary" id="modeSaleBtn" onclick="window.setSaleMode('sale')" style="margin-top:0; padding:10px 8px; font-size:13px;">🏷️ ሽያጭ (Ready-made)</button>
+              <button type="button" class="btn btn-outline" id="modeOrderBtn" onclick="window.setSaleMode('order')" style="margin-top:0; padding:10px 8px; font-size:13px;">🛠️ ትዕዛዝ (Order)</button>
+            </div>
+            <div id="orderCustomerFields" style="display:none;">
+              <label class="field-label" id="posCustLbl" style="margin-top:0;">👤 ደንበኛ ስም *</label>
+              <input type="text" id="orderCustomer" placeholder="የደንበኛ ስም ያስገቡ *" list="customerList" style="margin-bottom:8px;"><datalist id="customerList"></datalist>
+              <label class="field-label" id="posPhoneLbl">📞 ስልክ ቁጥር</label><input type="text" id="orderPhone" placeholder="+251..." style="margin-bottom:8px;">
+              <label class="field-label" id="posJobNoteLbl">🪵 የትዕዛዝ / የማድረሻ ማስታወሻ</label><input type="text" id="orderJobNote" placeholder="ለምሳሌ፡ ልዩ መጠን፣ ቀለም፣ የማድረሻ ቀን..." style="margin-bottom:8px;">
+            </div>
+            <label class="field-label" id="posDateLbl" style="margin-top:0;">📅 ቀን *</label><input type="date" id="orderDate" style="margin-bottom:8px;">
+            <label class="field-label" id="posPayTypeLbl">💳 የክፍያ ዘዴ</label><select id="orderPaymentType" style="margin-bottom:8px;"><option value="cash">💵 ጥሬ ገንዘብ (Cash)</option><option value="transfer">🏦 ባንክ ማስተላለፍ (Transfer)</option></select>
           </div>
           <div class="pos-cart-items" id="cartList"></div>
           <div class="pos-cart-footer">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;"><span style="font-size:14px; font-weight:700;">Total:</span><span id="cartTotal" style="font-size:20px; font-weight:800; color:var(--primary);">0.00 ETB</span></div>
-            <label class="field-label" style="margin-top:0;">💰 Advance / Paid Amount</label><input type="number" id="orderPaid" placeholder="0.00" step="any" oninput="window.updateUnpaidDisplay()" style="margin-bottom:12px;">
-            <div style="font-size:13px; color:var(--danger); font-weight:600; margin-bottom:12px;" id="unpaidDisplay">📝 Balance / Unpaid: 0.00 ETB</div>
-            <button class="btn btn-success" onclick="window.completeOrder()">💸 Complete Sale / Order</button>
-            <button class="btn btn-outline" onclick="window.clearCart()">🗑️ Clear</button>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;"><span id="posTotalLbl" style="font-size:14px; font-weight:700;">ጠቅላላ ድምር:</span><span id="cartTotal" style="font-size:20px; font-weight:800; color:var(--primary);">0.00 ETB</span></div>
+            <div id="orderPaymentInputs">
+              <label class="field-label" id="posPaidLbl" style="margin-top:0;">💰 የተከፈለ / ቅድመ ክፍያ</label><input type="number" id="orderPaid" placeholder="0.00" step="any" oninput="window.updateUnpaidDisplay()" style="margin-bottom:12px;">
+              <div style="font-size:13px; color:var(--danger); font-weight:600; margin-bottom:12px;" id="unpaidDisplay">📝 ቀሪ ገንዘብ / ዕዳ: 0.00 ETB</div>
+            </div>
+            <button class="btn btn-success" id="completeOrderBtn" onclick="window.completeOrder()">💸 ሽያጭ አጠናቅቅ</button>
+            <button class="btn btn-outline" id="clearCartBtn" onclick="window.clearCart()">🗑️ አጽዳ</button>
           </div>
         </div>
         <div class="pos-products">
-          <div class="pos-products-header"><input type="text" id="searchProduct" placeholder="🔍 Search sofa, bed, table, cabinet..." oninput="window.renderPOSProducts()" style="padding:12px 16px;"></div>
+          <div class="pos-products-header"><input type="text" id="searchProduct" placeholder="🔍 ሶፋ፣ አልጋ፣ ጠረጴዛ፣ ቁም ሳጥን ፈልግ..." oninput="window.renderPOSProducts()" style="padding:12px 16px;"></div>
           <div class="pos-products-grid" id="sellProductList"></div>
         </div>
       </div>
     `},
     { id: 'panel3', html: `
       <div class="card">
-        <div class="card-title"><span>📜 Sales & Custom Orders</span></div>
-        <div class="filter-bar"><input type="text" id="searchOrders" placeholder="🔍 Search customer or note..." oninput="window.fnOrdersSearch()"><select id="orderBranchFilter" onchange="window.fnOrdersSearch()" style="display:none; width:auto;"><option value="all">📊 All Branches</option></select></div>
+        <div class="card-title"><span id="ordersPanelTitle">📜 የሽያጭ እና የትዕዛዝ ታሪክ</span></div>
+        <div class="filter-bar"><input type="text" id="searchOrders" placeholder="🔍 ደንበኛ ወይም ማስታወሻ ፈልግ..." oninput="window.fnOrdersSearch()"></div>
         <div class="date-filter-chips" id="orderDateChips">
-          <button class="date-chip active" onclick="window.setOrderDateFilter('recent', this)">Recent</button>
-          <button class="date-chip" onclick="window.setOrderDateFilter('date', this)">Date</button>
-          <button class="date-chip" onclick="window.setOrderDateFilter('month', this)">Month</button>
-          <button class="date-chip" onclick="window.setOrderDateFilter('all', this)">All</button>
+          <button class="date-chip active" onclick="window.setOrderDateFilter('recent', this)">የቅርብ ጊዜ</button>
+          <button class="date-chip" onclick="window.setOrderDateFilter('date', this)">በቀን</button>
+          <button class="date-chip" onclick="window.setOrderDateFilter('month', this)">በወር</button>
+          <button class="date-chip" onclick="window.setOrderDateFilter('all', this)">ሁሉም</button>
         </div>
         <div id="orderDatePicker" style="display:none; margin-bottom:12px;"><input type="date" id="orderFilterDate" onchange="window.fnOrdersSearch()"><input type="month" id="orderFilterMonth" onchange="window.fnOrdersSearch()" style="display:none;"></div>
         <div id="ordersList"></div>
@@ -189,87 +641,87 @@ export const FurnitureModule = {
     `},
     { id: 'panelCustomers', html: `
       <div class="card">
-        <div class="card-title"><span>👥 Customers</span></div>
-        <div class="filter-bar"><input type="text" id="searchCustomers" placeholder="🔍 Search customer..." oninput="window.fnCustomersSearch()"><select id="customerBranchFilter" onchange="window.fnCustomersSearch()" style="display:none; width:auto;"><option value="all">📊 All Branches</option></select></div>
+        <div class="card-title"><span id="customersPanelTitle">👥 ደንበኞች (ትዕዛዝ እና ዕዳ ያላቸው)</span></div>
+        <div class="filter-bar"><input type="text" id="searchCustomers" placeholder="🔍 ደንበኛ ፈልግ..." oninput="window.fnCustomersSearch()"></div>
         <div id="customersListContainer"></div>
         <div class="pagination-controls" id="customersPagination"></div>
       </div>
     `},
     { id: 'panel4', html: `
       <div class="card">
-        <div class="card-title"><span>💸 Expenses</span></div>
+        <div class="card-title"><span id="expensesPanelTitle">💸 ወጪዎች</span></div>
         <div style="background:var(--bg); padding:16px; border-radius:8px; margin-bottom:20px; border:1px solid var(--border);">
-          <h4 style="font-size:14px; font-weight:700; margin-bottom:12px;">➕ Add Expense</h4>
-          <div id="expBranchSection" style="display:none; margin-bottom:12px;"><label class="field-label" style="margin-top:0;">🏢 Branch *</label><select id="expBranch"></select></div>
-          <label class="field-label" style="margin-top:0;">📁 Category *</label>
-          <input list="expenseCategoryList" id="expCategory" placeholder="e.g. 🏠 Rent, 🪵 Timber & MDF">
+          <h4 id="addExpenseHeading" style="font-size:14px; font-weight:700; margin-bottom:12px;">➕ ወጪ መዝግብ</h4>
+          <label class="field-label" id="expCatLbl" style="margin-top:0;">📁 ምድብ *</label>
+          <input list="expenseCategoryList" id="expCategory" placeholder="ለምሳሌ፡ 🏠 ኪራይ፣ 🪵 እንጨት እና ኤምዲኤፍ">
           <datalist id="expenseCategoryList"><option value="🏠 Rent"><option value="🪵 Timber & MDF"><option value="🧵 Foam & Fabric"><option value="👥 Labor / Salary"><option value="🚚 Transport"></datalist>
-          <label class="field-label">💰 Amount (ETB) *</label><input type="number" id="expAmount" placeholder="0.00" step="any">
-          <label class="field-label">📅 Date *</label><input type="date" id="expDate">
-          <label class="field-label">📝 Note</label><input type="text" id="expNote" placeholder="Additional details...">
-          <button class="btn btn-danger" onclick="window.addExpense()" style="margin-top:16px;">💾 Save Expense</button>
+          <label class="field-label" id="expAmtLbl">💰 መጠን (ETB) *</label><input type="number" id="expAmount" placeholder="0.00" step="any">
+          <label class="field-label" id="expDateLbl">📅 ቀን *</label><input type="date" id="expDate">
+          <label class="field-label" id="expNoteLbl">📝 ማስታወሻ</label><input type="text" id="expNote" placeholder="ተጨማሪ ዝርዝር...">
+          <button class="btn btn-danger" id="saveExpenseBtn" onclick="window.addExpense()" style="margin-top:16px;">💾 ወጪ አስቀምጥ</button>
         </div>
-        <h4 style="font-size:14px; font-weight:700; margin-bottom:12px;">📋 Recent Expenses</h4>
-        <div class="filter-bar"><input type="text" id="searchExpense" placeholder="🔍 Search..." oninput="window.fnExpensesSearch()"></div>
+        <h4 id="recentExpensesHeading" style="font-size:14px; font-weight:700; margin-bottom:12px;">📋 የቅርብ ጊዜ ወጪዎች</h4>
+        <div class="filter-bar"><input type="text" id="searchExpense" placeholder="🔍 ወጪ ፈልግ..." oninput="window.fnExpensesSearch()"></div>
         <div class="date-filter-chips">
-          <button class="date-chip active" onclick="window.setExpenseDateFilter('recent', this)">Recent</button>
-          <button class="date-chip" onclick="window.setExpenseDateFilter('date', this)">Date</button>
-          <button class="date-chip" onclick="window.setExpenseDateFilter('month', this)">Month</button>
-          <button class="date-chip" onclick="window.setExpenseDateFilter('all', this)">All</button>
+          <button class="date-chip active" onclick="window.setExpenseDateFilter('recent', this)">የቅርብ ጊዜ</button>
+          <button class="date-chip" onclick="window.setExpenseDateFilter('date', this)">በቀን</button>
+          <button class="date-chip" onclick="window.setExpenseDateFilter('month', this)">በወር</button>
+          <button class="date-chip" onclick="window.setExpenseDateFilter('all', this)">ሁሉም</button>
         </div>
         <div id="expenseDatePicker" style="display:none; margin-bottom:12px;"><input type="date" id="expenseFilterDate" oninput="window.fnExpensesSearch()"><input type="month" id="expenseFilterMonth" oninput="window.fnExpensesSearch()" style="display:none;"></div>
         <div id="expenseList"></div>
         <div class="pagination-controls" id="expensesPagination"></div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:20px;">
-          <div class="summary-box red" style="margin-bottom:0;"><div class="label">Filtered / Today</div><div class="value" id="expMonthTotal" style="font-size:20px;">0.00</div></div>
-          <div class="summary-box red" style="margin-bottom:0;"><div class="label">All Time</div><div class="value" id="expAllTotal" style="font-size:20px;">0.00</div></div>
+          <div class="summary-box red" style="margin-bottom:0;"><div class="label" id="expFilteredLbl">የተመረጠ / ዛሬ</div><div class="value" id="expMonthTotal" style="font-size:20px;">0.00</div></div>
+          <div class="summary-box red" style="margin-bottom:0;"><div class="label" id="expAllLbl">በአጠቃላይ</div><div class="value" id="expAllTotal" style="font-size:20px;">0.00</div></div>
         </div>
       </div>
     `},
     { id: 'panel6', html: `
       <div class="card">
-        <div class="card-title"><span>📊 Reports</span></div>
+        <div class="card-title"><span id="reportsPanelTitle">📊 ሪፖርቶች</span></div>
         <div class="report-type-tabs">
-          <button class="report-type-tab active" onclick="window.setReportType('daily', this)">📅 Daily</button>
-          <button class="report-type-tab" onclick="window.setReportType('monthly', this)">📆 Monthly</button>
-          <button class="report-type-tab" onclick="window.setReportType('yearly', this)">📊 Yearly</button>
+          <button class="report-type-tab active" onclick="window.setReportType('daily', this)">📅 ዕለታዊ</button>
+          <button class="report-type-tab" onclick="window.setReportType('monthly', this)">📆 ወርሃዊ</button>
+          <button class="report-type-tab" onclick="window.setReportType('yearly', this)">📊 ዓመታዊ</button>
         </div>
-        <div id="reportHeader" style="text-align:center; font-size:13px; font-weight:700; color:var(--text-muted); margin-bottom:8px;">Daily</div>
+        <div id="reportHeader" style="text-align:center; font-size:13px; font-weight:700; color:var(--text-muted); margin-bottom:8px;">ዕለታዊ</div>
         <div id="reportDateContainer" style="margin-bottom:16px;"><input type="date" id="reportDate" oninput="window.renderReports()"><input type="month" id="reportMonth" oninput="window.renderReports()" style="display:none;"><input type="number" id="reportYear" placeholder="2026" min="2000" max="2100" oninput="if(this.value.length >= 4) window.renderReports()" style="display:none;"></div>
-        <div id="reportBranchSection" style="display:none; margin-bottom:16px;"><label class="field-label" style="margin-top:0;">🏢 Branch Filter</label><select id="reportBranch" onchange="window.renderReports()"><option value="all">📊 All Branches</option></select></div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
-          <div class="summary-box green" style="margin-bottom:0;"><div class="label">Revenue</div><div class="value" id="repRevenue" style="font-size:20px;">0.00</div></div>
-          <div class="summary-box red" style="margin-bottom:0;"><div class="label">Expenses</div><div class="value" id="repExpenses" style="font-size:20px;">0.00</div></div>
+          <div class="summary-box green" style="margin-bottom:0;"><div class="label" id="repRevLbl">ገቢ</div><div class="value" id="repRevenue" style="font-size:20px;">0.00</div></div>
+          <div class="summary-box red" style="margin-bottom:0;"><div class="label" id="repExpLbl">ወጪ</div><div class="value" id="repExpenses" style="font-size:20px;">0.00</div></div>
         </div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px;">
-          <div class="summary-box blue" style="margin-bottom:0;"><div class="label">Profit</div><div class="value" id="repProfit" style="font-size:20px;">0.00</div></div>
-          <div class="summary-box red" style="margin-bottom:0;"><div class="label">Unpaid / Balance</div><div class="value" id="repUnpaid" style="font-size:20px;">0.00</div></div>
+          <div class="summary-box blue" style="margin-bottom:0;"><div class="label" id="repProfLbl">ትርፍ</div><div class="value" id="repProfit" style="font-size:20px;">0.00</div></div>
+          <div class="summary-box red" style="margin-bottom:0;"><div class="label" id="repUnpaidLbl">ቀሪ ዕዳ / ባላንስ</div><div class="value" id="repUnpaid" style="font-size:20px;">0.00</div></div>
         </div>
         <div class="payment-breakdown">
-          <div class="payment-breakdown-item cash"><div class="label">💵 Cash</div><div class="value" id="repCash">0.00</div></div>
-          <div class="payment-breakdown-item transfer"><div class="label">🏦 Transfer</div><div class="value" id="repTransfer">0.00</div></div>
+          <div class="payment-breakdown-item cash"><div class="label" id="repCashLbl">💵 ጥሬ ገንዘብ</div><div class="value" id="repCash">0.00</div></div>
+          <div class="payment-breakdown-item transfer"><div class="label" id="repTransferLbl">🏦 ማስተላለፍ</div><div class="value" id="repTransfer">0.00</div></div>
         </div>
       </div>
     `},
     { id: 'panel8', html: `
       <div class="card">
-        <div class="card-title"><span>⚙️ Settings</span></div>
-        <label class="field-label" style="margin-top:0;">🏢 Business Name</label><input type="text" id="settingBizName" placeholder="Business name">
-        <label class="field-label">📞 Phone</label><input type="text" id="settingBizPhone" placeholder="+251...">
-        <button class="btn btn-primary" onclick="window.saveSettings()">💾 Save Settings</button>
-      </div>
-      <div class="card" id="branchSettingsCard" style="display:none;">
-        <div class="card-title"><span>🏢 Branches <span class="role-badge" style="background:var(--success); border-color:var(--success); margin-left:6px;">PRO</span></span></div>
-        <div id="branchAddSection" style="display:flex; gap:10px; margin-bottom:16px;"><input type="text" id="newBranchName" placeholder="New branch name..." style="margin:0;"><button class="btn btn-primary" onclick="window.addBranch()" style="width:auto; margin-top:0; padding:0 16px;">➕ Add</button></div>
-        <div id="branchesList" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+        <div class="card-title"><span id="settingsPanelTitle">⚙️ ቅንብሮች</span></div>
+        <label class="field-label" id="setBizNameLbl" style="margin-top:0;">🏢 የድርጅት ስም</label><input type="text" id="settingBizName" placeholder="የድርጅት ስም">
+        <label class="field-label" id="setBizPhoneLbl">📞 ስልክ ቁጥር</label><input type="text" id="settingBizPhone" placeholder="+251...">
+        <button class="btn btn-primary" id="saveSettingsBtn" onclick="window.saveSettings()">💾 ቅንብር አስቀምጥ</button>
       </div>
       <div class="card">
-        <div class="card-title"><span>🎨 Theme</span></div>
-        <div style="display:flex; gap:10px;"><button class="btn btn-outline" onclick="window.toggleDarkMode(false)" style="margin-top:0;">☀️ Light</button><button class="btn btn-outline" onclick="window.toggleDarkMode(true)" style="margin-top:0;">🌙 Dark</button></div>
+        <div class="card-title"><span id="langCardTitle">🌐 ቋንቋ (Language)</span></div>
+        <div style="display:flex; gap:10px;">
+          <button class="btn btn-outline active" data-furn-lang="am" onclick="window.setFurnLang('am')" style="margin-top:0;">🇪🇹 አማርኛ</button>
+          <button class="btn btn-outline" data-furn-lang="en" onclick="window.setFurnLang('en')" style="margin-top:0;">🇬🇧 English</button>
+        </div>
       </div>
       <div class="card">
-        <div class="card-title"><span>🚪 Account</span></div>
-        <button class="btn btn-danger" onclick="window.logout()">Sign Out</button>
+        <div class="card-title"><span id="themeCardTitle">🎨 ገጽታ (Theme)</span></div>
+        <div style="display:flex; gap:10px;"><button class="btn btn-outline" id="themeLightBtn" onclick="window.toggleDarkMode(false)" style="margin-top:0;">☀️ ብርሃን (Light)</button><button class="btn btn-outline" id="themeDarkBtn" onclick="window.toggleDarkMode(true)" style="margin-top:0;">🌙 ጨለማ (Dark)</button></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span id="accountCardTitle">🚪 መለያ (Account)</span></div>
+        <button class="btn btn-danger" id="signOutBtn" onclick="window.logout()">ውጣ (Sign Out)</button>
       </div>
     `}
   ],
@@ -278,6 +730,8 @@ export const FurnitureModule = {
   // 🚀 INIT
   // ═══════════════════════════════════════════
   init: async (appState) => {
+    detectInitialLang();
+
     const modalHost = document.getElementById('globalModalContainer');
     if (modalHost) {
       if (
@@ -288,6 +742,10 @@ export const FurnitureModule = {
         modalHost.insertAdjacentHTML('beforeend', FURNITURE_MODALS_HTML);
       }
     }
+
+    window.setFurnLang = setFurnLang;
+    window.toggleFurnLang = toggleFurnLang;
+    window.setSaleMode = setSaleMode;
 
     window.openFurnItemModal = openFurnItemModal;
     window.closeFurnItemModal = closeFurnItemModal;
@@ -325,8 +783,6 @@ export const FurnitureModule = {
     window.setReportType = setReportType;
     window.renderReports = renderReports;
     window.saveSettings = saveSettings;
-    window.addBranch = addBranch;
-    window.deleteBranch = deleteBranch;
 
     window.fnItemSearch = () => { itemPage = 1; renderFurnItemList(); };
     window.fnOrdersSearch = () => { ordersPage = 1; renderOrders(); };
@@ -344,12 +800,26 @@ export const FurnitureModule = {
     if (document.getElementById('expenseFilterDate')) document.getElementById('expenseFilterDate').value = today;
     if (document.getElementById('expenseFilterMonth')) document.getElementById('expenseFilterMonth').value = thisMonthStr();
 
+    setSaleMode('sale');
+    applyLanguageToDOM();
+
+    // Watch external language changes (e.g. top-bar/core language toggle)
+    langObserver = new MutationObserver(() => {
+      const extLang = document.documentElement.getAttribute('lang') || localStorage.getItem('hanitech_lang') || state?.lang;
+      if ((extLang === 'en' || extLang === 'am') && extLang !== furnLang) {
+        setFurnLang(extLang);
+      }
+    });
+    langObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+
     await loadAllData(appState);
   },
 
   onPageChange: (panelId) => {
+    detectInitialLang();
+    applyLanguageToDOM();
     if (panelId === 'panel1') renderFurnItemList();
-    if (panelId === 'panel2') renderPOSProducts();
+    if (panelId === 'panel2') { updateSaleModeUI(); renderPOSProducts(); renderCart(); }
     if (panelId === 'panel3') renderOrders();
     if (panelId === 'panelCustomers') renderCustomersList();
     if (panelId === 'panel4') renderExpenses();
@@ -358,24 +828,26 @@ export const FurnitureModule = {
   },
 
   cleanup: () => {
-    if (unsubBranches) unsubBranches();
     if (unsubItems) unsubItems();
     if (unsubSales) unsubSales();
     if (unsubExpenses) unsubExpenses();
     if (unsubPayments) unsubPayments();
     if (unsubCustomers) unsubCustomers();
-    unsubBranches = unsubItems = unsubSales = unsubExpenses = unsubPayments = unsubCustomers = null;
+    if (langObserver) langObserver.disconnect();
+    unsubItems = unsubSales = unsubExpenses = unsubPayments = unsubCustomers = langObserver = null;
 
     document.getElementById(ITEM_MODAL_ID)?.remove();
     document.getElementById(PROFILE_MODAL_ID)?.remove();
     document.getElementById(EDIT_CUSTOMER_MODAL_ID)?.remove();
 
-    allBranches = []; allItems = []; allSales = []; allExpenses = []; allPayments = []; allCustomers = []; cart = [];
+    allItems = []; allSales = []; allExpenses = []; allPayments = []; allCustomers = []; cart = [];
     editingItemId = null; editingCustomerName = null; currentCustomerName = null;
+    saleMode = 'sale';
     itemPage = 1; ordersPage = 1; customersPage = 1; expensesPage = 1;
     openCategories = new Set(); orderDateFilter = 'recent'; expenseDateFilter = 'recent'; reportType = 'daily';
 
     const fnNames = [
+      'setFurnLang', 'toggleFurnLang', 'setSaleMode',
       'openFurnItemModal', 'closeFurnItemModal', 'saveFurnItem', 'deleteFurnItem',
       'toggleCategory', 'renderFurnItemList', 'renderPOSProducts', 'addToCart', 'updateCartQty',
       'removeFromCart', 'clearCart', 'updateUnpaidDisplay', 'completeOrder', 'setOrderDateFilter',
@@ -383,8 +855,7 @@ export const FurnitureModule = {
       'setPaymentType', 'recordPayment', 'editCustomer', 'closeEditCustomerModal',
       'saveEditedCustomer', 'deleteCustomer', 'addExpense', 'setExpenseDateFilter',
       'renderExpenses', 'deleteExpense', 'setReportType', 'renderReports', 'saveSettings',
-      'addBranch', 'deleteBranch', 'fnItemSearch', 'fnOrdersSearch', 'fnCustomersSearch',
-      'fnExpensesSearch'
+      'fnItemSearch', 'fnOrdersSearch', 'fnCustomersSearch', 'fnExpensesSearch'
     ];
     fnNames.forEach(fn => delete window[fn]);
   }
@@ -397,11 +868,6 @@ async function loadAllData(appState) {
   const tenantId = appState?.tenantId || state.tenantId;
   if (!tenantId) return;
 
-  unsubBranches = onSnapshot(query(collection(db, 'branches'), where('tenantId', '==', tenantId)), snap => {
-    allBranches = []; snap.forEach(d => allBranches.push({ id: d.id, ...d.data() }));
-    renderBranchSettings();
-    updateBranchDropdowns();
-  });
   unsubItems = onSnapshot(query(collection(db, 'products'), where('tenantId', '==', tenantId)), snap => {
     allItems = []; snap.forEach(d => allItems.push({ id: d.id, ...d.data() }));
     allItems.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
@@ -427,7 +893,7 @@ async function loadAllData(appState) {
 }
 
 // ═══════════════════════════════════════════
-// 🧠 HELPERS & BRANCHES
+// 🧠 HELPERS
 // ═══════════════════════════════════════════
 function updateMobileHome() {
   const today = todayStr();
@@ -452,57 +918,6 @@ function updateFurnCategories() {
   if (dl && cats.length > 0) dl.innerHTML = cats.map(c => `<option value="${esc(c)}">`).join('');
 }
 
-function renderBranchSettings() {
-  const card = document.getElementById('branchSettingsCard');
-  if (!card) return;
-  if (state.plan !== 'pro') { card.style.display = 'none'; return; }
-  card.style.display = 'block';
-  const list = document.getElementById('branchesList');
-  if (!list) return;
-  if (allBranches.length === 0) { list.innerHTML = '<p style="color:var(--text-muted); font-size:13px;">ምንም ቅርንጫፍ የለም</p>'; return; }
-  list.innerHTML = allBranches.map(b => `
-    <div style="display:flex; align-items:center; gap:8px; background:var(--bg); padding:8px 12px; border-radius:8px; border:1px solid var(--border);">
-      <span style="font-weight:600; font-size:13px;">🏢 ${esc(b.name)}</span>
-      ${b.name === 'Main' ? '' : `<button onclick="window.deleteBranch('${b.id}', '${escJs(b.name)}')" style="background:none; border:none; color:var(--danger); cursor:pointer; font-size:14px; padding:0;">×</button>`}
-    </div>
-  `).join('');
-}
-
-function updateBranchDropdowns() {
-  const hasBranches = state.plan === 'pro' && allBranches.length > 0;
-  const options = allBranches.map(b => `<option value="${esc(b.name)}">${esc(b.name)}</option>`).join('');
-  const sections = ['posBranchSection', 'furnItemBranchSection', 'expBranchSection', 'reportBranchSection', 'orderBranchFilter', 'customerBranchFilter'];
-  sections.forEach(id => { const el = document.getElementById(id); if (el) el.style.display = hasBranches ? 'block' : 'none'; });
-  const selects = ['orderBranch', 'furnItemBranch', 'expBranch', 'reportBranch', 'orderBranchFilter', 'customerBranchFilter'];
-  selects.forEach(id => {
-    const el = document.getElementById(id);
-    if (el && hasBranches) {
-      const currentVal = el.value;
-      const isAllOption = id === 'reportBranch' || id === 'orderBranchFilter' || id === 'customerBranchFilter';
-      el.innerHTML = (isAllOption ? '<option value="all">📊 All Branches</option>' : '') + options;
-      if (currentVal) el.value = currentVal;
-    }
-  });
-}
-
-async function addBranch() {
-  if (state.plan !== 'pro') return showToast('Pro plan ብቻ!', 'error');
-  const name = document.getElementById('newBranchName').value.trim();
-  if (!name) return showToast('የቅርንጫፍ ስም ያስፈልጋል', 'error');
-  if (allBranches.find(b => b.name.toLowerCase() === name.toLowerCase())) return showToast('ይህ ቅርንጫፍ አስቀድሞ አለ', 'error');
-  try {
-    await addDoc(collection(db, 'branches'), { tenantId: state.tenantId, name, createdAt: serverTimestamp() });
-    document.getElementById('newBranchName').value = '';
-    showToast('✅ ቅርንጫፍ ተጨምሯል');
-  } catch (e) { showToast('❌ ስህተት: ' + e.message, 'error'); }
-}
-
-async function deleteBranch(id, name) {
-  if (name === 'Main') return showToast('Main ማጥፋት አይቻልም', 'error');
-  if (!confirm(`"${name}" ቅርንጫፍን ማጥፋት?`)) return;
-  try { await deleteDoc(doc(db, 'branches', id)); showToast('✅ ተጠፍቷል'); } catch (e) { showToast('❌ ስህተት', 'error'); }
-}
-
 // ═══════════════════════════════════════════
 // 🛋️ FURNITURE & WOODWORK ITEMS
 // ═══════════════════════════════════════════
@@ -512,24 +927,21 @@ function openFurnItemModal(id = null) {
   if (id) {
     const item = allItems.find(x => x.id === id);
     if (!item) return;
-    document.getElementById('furnItemModalTitle').textContent = '✏️ Edit Furniture / Woodwork';
+    document.getElementById('furnItemModalTitle').textContent = t('modalEditFurn');
     document.getElementById('furnItemCategory').value = item.category || '';
     document.getElementById('furnItemName').value = item.name || '';
     document.getElementById('furnItemSpec').value = item.spec || '';
     document.getElementById('furnItemPrice').value = item.price || '';
     document.getElementById('furnItemStock').value = item.stock ?? 0;
-    if (state.plan === 'pro' && item.branch && document.getElementById('furnItemBranch')) {
-      document.getElementById('furnItemBranch').value = item.branch;
-    }
-    document.getElementById('saveFurnItemBtn').textContent = '💾 Update';
+    document.getElementById('saveFurnItemBtn').textContent = t('updateBtn');
   } else {
-    document.getElementById('furnItemModalTitle').textContent = '➕ Add Furniture / Woodwork';
+    document.getElementById('furnItemModalTitle').textContent = t('modalAddFurn');
     document.getElementById('furnItemCategory').value = '';
     document.getElementById('furnItemName').value = '';
     document.getElementById('furnItemSpec').value = '';
     document.getElementById('furnItemPrice').value = '';
     document.getElementById('furnItemStock').value = '';
-    document.getElementById('saveFurnItemBtn').textContent = '💾 Save';
+    document.getElementById('saveFurnItemBtn').textContent = t('saveBtn');
   }
   document.getElementById(ITEM_MODAL_ID)?.classList.add('open');
 }
@@ -546,28 +958,28 @@ async function saveFurnItem() {
   const price = parseFloat(document.getElementById('furnItemPrice').value);
   const stockRaw = parseFloat(document.getElementById('furnItemStock').value);
   const stock = isNaN(stockRaw) ? 0 : Math.max(0, stockRaw);
-  const branch = state.plan === 'pro' ? (document.getElementById('furnItemBranch')?.value || 'Main') : 'Main';
 
-  if (!category) return showToast('Category ያስፈልጋል', 'error');
-  if (!name) return showToast('የዕቃ ስም ያስፈልጋል', 'error');
-  if (isNaN(price) || price <= 0) return showToast('ትክክል ያለው ዋጋ ያስፈልጋል', 'error');
+  if (!category) return showToast(furnLang === 'am' ? 'ምድብ (Category) ያስፈልጋል' : 'Category is required', 'error');
+  if (!name) return showToast(furnLang === 'am' ? 'የዕቃ ስም ያስፈልጋል' : 'Item name is required', 'error');
+  if (isNaN(price) || price <= 0) return showToast(furnLang === 'am' ? 'ትክክል ያለው ዋጋ ያስፈልጋል' : 'Valid price is required', 'error');
 
   try {
     if (editingItemId) {
-      await updateDoc(doc(db, 'products', editingItemId), { category, name, spec, price, stock, branch });
-      showToast('✅ ተሻሽሏል');
+      await updateDoc(doc(db, 'products', editingItemId), { category, name, spec, price, stock });
+      showToast(furnLang === 'am' ? '✅ ተሻሽሏል' : '✅ Updated');
     } else {
-      await addDoc(collection(db, 'products'), { tenantId: state.tenantId, category, name, spec, price, stock, branch, serviceType: 'furniture_woodwork', createdAt: serverTimestamp() });
-      showToast('✅ ተጨምሯል');
+      await addDoc(collection(db, 'products'), { tenantId: state.tenantId, category, name, spec, price, stock, serviceType: 'furniture_woodwork', createdAt: serverTimestamp() });
+      showToast(furnLang === 'am' ? '✅ ተጨምሯል' : '✅ Added');
     }
     closeFurnItemModal();
-  } catch (e) { showToast('❌ ስህተት: ' + e.message, 'error'); }
+  } catch (e) { showToast('❌ ' + e.message, 'error'); }
 }
 
 async function deleteFurnItem(id) {
   const item = allItems.find(x => x.id === id);
-  if (!confirm(`"${item?.name}" ን ማጥፋት?`)) return;
-  try { await deleteDoc(doc(db, 'products', id)); showToast('✅ ተጠፍቷል'); } catch (e) { showToast('❌ ስህተት', 'error'); }
+  const msg = furnLang === 'am' ? `"${item?.name}" ን ማጥፋት?` : `Delete "${item?.name}"?`;
+  if (!confirm(msg)) return;
+  try { await deleteDoc(doc(db, 'products', id)); showToast(furnLang === 'am' ? '✅ ተጠፍቷል' : '✅ Deleted'); } catch (e) { showToast('❌ Error', 'error'); }
 }
 
 function toggleCategory(catName) {
@@ -590,7 +1002,7 @@ function renderFurnItemList() {
   }
 
   if (filtered.length === 0) {
-    container.innerHTML = `<div style="text-align:center; padding:40px; color:var(--text-muted);"><div style="font-size:48px; margin-bottom:12px;">🛋️</div><div style="font-weight:600;">ምንም የቤት/የቢሮ ዕቃ ወይም የእንጨት ሥራ የለም</div></div>`;
+    container.innerHTML = `<div style="text-align:center; padding:40px; color:var(--text-muted);"><div style="font-size:48px; margin-bottom:12px;">🛋️</div><div style="font-weight:600;">${t('noFurnItems')}</div></div>`;
     renderPagination('furnItemPagination', 0, itemPage, itemPerPage, (p) => { itemPage = p; renderFurnItemList(); }, (pp) => { itemPerPage = pp; itemPage = 1; renderFurnItemList(); });
     return;
   }
@@ -601,20 +1013,47 @@ function renderFurnItemList() {
   const paginated = filtered.slice(start, start + itemPerPage);
 
   const grouped = {};
-  paginated.forEach(i => { const cat = i.category || 'Other'; if (!grouped[cat]) grouped[cat] = []; grouped[cat].push(i); });
+  paginated.forEach(i => { const cat = i.category || (furnLang === 'am' ? 'ሌላ' : 'Other'); if (!grouped[cat]) grouped[cat] = []; grouped[cat].push(i); });
 
   container.innerHTML = Object.keys(grouped).sort().map(cat => {
     const items = grouped[cat].sort((a, b) => a.name.localeCompare(b.name));
     const isOpen = openCategories.has(cat) || (search && search.length > 0);
-    return `<div class="category-collapsible ${isOpen ? 'open' : ''}"><div class="category-header" onclick="window.toggleCategory('${escJs(cat)}')"><div class="category-header-left"><span class="category-arrow">▶</span><span class="category-name">📁 ${esc(cat)}</span><span class="category-count">${items.length}</span></div></div><div class="category-body">${items.map(i => `<div class="item-row"><div class="item-row-name">🛋️ ${esc(i.name)} <small style="font-size:11px; color:var(--text-muted);">(${esc(i.spec || 'Ready Stock')} • Stock: ${i.stock ?? 0})</small></div><div class="item-row-price">${money(i.price)} ETB</div><div style="display:flex; gap:4px;"><button class="action-btn btn-edit" onclick="event.stopPropagation(); window.openFurnItemModal('${i.id}')" style="background:rgba(59,130,246,0.1); color:var(--info); padding:4px 8px; border-radius:6px; border:none; cursor:pointer;">✏️</button><button class="action-btn btn-delete" onclick="event.stopPropagation(); window.deleteFurnItem('${i.id}')" style="background:rgba(239,68,68,0.1); color:var(--danger); padding:4px 8px; border-radius:6px; border:none; cursor:pointer;">🗑️</button></div></div>`).join('')}</div></div>`;
+    return `<div class="category-collapsible ${isOpen ? 'open' : ''}"><div class="category-header" onclick="window.toggleCategory('${escJs(cat)}')"><div class="category-header-left"><span class="category-arrow">▶</span><span class="category-name">📁 ${esc(cat)}</span><span class="category-count">${items.length}</span></div></div><div class="category-body">${items.map(i => `<div class="item-row"><div class="item-row-name">🛋️ ${esc(i.name)} <small style="font-size:11px; color:var(--text-muted);">(${esc(i.spec || 'Ready Stock')} • ${t('stockLbl')}: ${i.stock ?? 0})</small></div><div class="item-row-price">${money(i.price)} ETB</div><div style="display:flex; gap:4px;"><button class="action-btn btn-edit" onclick="event.stopPropagation(); window.openFurnItemModal('${i.id}')" style="background:rgba(59,130,246,0.1); color:var(--info); padding:4px 8px; border-radius:6px; border:none; cursor:pointer;">✏️</button><button class="action-btn btn-delete" onclick="event.stopPropagation(); window.deleteFurnItem('${i.id}')" style="background:rgba(239,68,68,0.1); color:var(--danger); padding:4px 8px; border-radius:6px; border:none; cursor:pointer;">🗑️</button></div></div>`).join('')}</div></div>`;
   }).join('');
 
   renderPagination('furnItemPagination', filtered.length, itemPage, itemPerPage, (p) => { itemPage = p; renderFurnItemList(); }, (pp) => { itemPerPage = pp; itemPage = 1; renderFurnItemList(); });
 }
 
 // ═══════════════════════════════════════════
-// 🛒 POS / SELL & ORDERS
+// 🛒 POS / SELL (SALE vs ORDER)
 // ═══════════════════════════════════════════
+function setSaleMode(mode) {
+  saleMode = mode === 'order' ? 'order' : 'sale';
+  updateSaleModeUI();
+  updateUnpaidDisplay();
+}
+
+function updateSaleModeUI() {
+  const isOrder = saleMode === 'order';
+  const saleBtn = document.getElementById('modeSaleBtn');
+  const orderBtn = document.getElementById('modeOrderBtn');
+  const custFields = document.getElementById('orderCustomerFields');
+  const payInputs = document.getElementById('orderPaymentInputs');
+  const submitBtn = document.getElementById('completeOrderBtn');
+
+  if (saleBtn) {
+    saleBtn.classList.toggle('btn-primary', !isOrder);
+    saleBtn.classList.toggle('btn-outline', isOrder);
+  }
+  if (orderBtn) {
+    orderBtn.classList.toggle('btn-primary', isOrder);
+    orderBtn.classList.toggle('btn-outline', !isOrder);
+  }
+  if (custFields) custFields.style.display = isOrder ? 'block' : 'none';
+  if (payInputs) payInputs.style.display = isOrder ? 'block' : 'none';
+  if (submitBtn) submitBtn.textContent = isOrder ? t('completeOrderBtn') : t('completeSaleBtn');
+}
+
 function renderPOSProducts() {
   const listEl = document.getElementById('sellProductList');
   if (!listEl) return;
@@ -627,11 +1066,11 @@ function renderPOSProducts() {
       (i.spec || '').toLowerCase().includes(search)
     );
   }
-  if (filtered.length === 0) { listEl.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:20px; color:var(--text-muted);">ምንም ዕቃ የለም</div>'; return; }
+  if (filtered.length === 0) { listEl.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:20px; color:var(--text-muted);">${t('noProducts')}</div>`; return; }
 
   listEl.innerHTML = filtered.sort((a, b) => a.name.localeCompare(b.name)).map(i => `
     <div class="product-card" onclick="window.addToCart('${i.id}')">
-      <div><div class="p-name">${esc(i.name)}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${esc(i.spec || 'Ready Stock')} • Stock: ${i.stock ?? 0}</div></div>
+      <div><div class="p-name">${esc(i.name)}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${esc(i.spec || 'Ready Stock')} • ${t('stockLbl')}: ${i.stock ?? 0}</div></div>
       <div class="p-price">${money(i.price)} <small style="font-size:10px;">ETB</small></div>
     </div>
   `).join('');
@@ -660,8 +1099,9 @@ function clearCart() { cart = []; renderCart(); }
 function renderCart() {
   const el = document.getElementById('cartList'); if (!el) return;
   if (cart.length === 0) {
-    el.innerHTML = '<div style="text-align:center; color:var(--text-muted); padding:40px 0;">🛒 Cart is empty</div>';
-    document.getElementById('cartTotal').textContent = '0.00 ETB';
+    el.innerHTML = `<div style="text-align:center; color:var(--text-muted); padding:40px 0;">${t('cartEmpty')}</div>`;
+    const totEl = document.getElementById('cartTotal');
+    if (totEl) totEl.textContent = '0.00 ETB';
     updateUnpaidDisplay();
     return;
   }
@@ -670,39 +1110,71 @@ function renderCart() {
     total += c.price * c.qty;
     return `<div class="cart-item"><div class="ci-info"><div class="ci-name">${esc(c.name)}</div><div class="ci-price">${money(c.price)} • ${esc(c.spec || '')}</div></div><div class="ci-qty"><button onclick="window.updateCartQty(${i}, -1)">−</button><span>${c.qty}</span><button onclick="window.updateCartQty(${i}, 1)">+</button></div><div class="ci-total">${money(c.price * c.qty)}</div><div class="ci-del" onclick="window.removeFromCart(${i})">✕</div></div>`;
   }).join('');
-  document.getElementById('cartTotal').textContent = money(total) + ' ETB';
+  const totEl = document.getElementById('cartTotal');
+  if (totEl) totEl.textContent = money(total) + ' ETB';
   updateUnpaidDisplay();
 }
 
 function updateUnpaidDisplay() {
   const total = cart.reduce((s, c) => s + (c.price * c.qty), 0);
-  const paid = parseFloat(document.getElementById('orderPaid')?.value) || 0;
+  const paid = saleMode === 'order' ? (parseFloat(document.getElementById('orderPaid')?.value) || 0) : total;
   const unpaid = Math.max(0, total - paid);
   const el = document.getElementById('unpaidDisplay');
-  if (el) el.textContent = `📝 Balance / Unpaid: ${money(unpaid)} ETB`;
+  if (el) el.textContent = `${t('balanceLbl')}: ${money(unpaid)} ETB`;
 }
 
 async function completeOrder() {
-  const customer = document.getElementById('orderCustomer').value.trim();
-  const phone = document.getElementById('orderPhone').value.trim();
-  const jobNote = document.getElementById('orderJobNote')?.value.trim() || '';
-  const orderDate = document.getElementById('orderDate').value;
-  const paid = parseFloat(document.getElementById('orderPaid').value) || 0;
-  const paymentType = document.getElementById('orderPaymentType').value;
-  const branch = state.plan === 'pro' ? (document.getElementById('orderBranch')?.value || 'Main') : 'Main';
+  const isOrder = saleMode === 'order';
+  const customer = isOrder ? (document.getElementById('orderCustomer')?.value.trim() || '') : '';
+  const phone = isOrder ? (document.getElementById('orderPhone')?.value.trim() || '') : '';
+  const jobNote = isOrder ? (document.getElementById('orderJobNote')?.value.trim() || '') : '';
+  const orderDate = document.getElementById('orderDate')?.value || '';
+  const paymentType = document.getElementById('orderPaymentType')?.value || 'cash';
 
-  if (!customer) return showToast('የደንበኛ ስም ያስፈልጋል', 'error');
-  if (!orderDate) return showToast('ቀን ያስፈልጋል', 'error');
-  if (cart.length === 0) return showToast('Cart ባዶ ነው', 'error');
+  if (isOrder && !customer) {
+    return showToast(furnLang === 'am' ? 'ለትዕዛዝ የደንበኛ ስም ያስፈልጋል' : 'Customer name is required for orders', 'error');
+  }
+  if (!orderDate) {
+    return showToast(furnLang === 'am' ? 'ቀን ያስፈልጋል' : 'Date is required', 'error');
+  }
+  if (cart.length === 0) {
+    return showToast(furnLang === 'am' ? 'ጋሪው ባዶ ነው' : 'Cart is empty', 'error');
+  }
+
   const total = cart.reduce((s, c) => s + (c.price * c.qty), 0);
-  if (paid > total) return showToast('የተከፈለው ከጠቅላላ መብለጥ አይችልም', 'error');
+  const paid = isOrder ? (parseFloat(document.getElementById('orderPaid')?.value) || 0) : total;
+  if (paid > total) {
+    return showToast(furnLang === 'am' ? 'የተከፈለው ከጠቅላላ መብለጥ አይችልም' : 'Paid amount cannot exceed total', 'error');
+  }
+
+  const unpaid = Math.max(0, total - paid);
 
   try {
-    if (!allCustomers.find(c => c.name === customer)) {
-      await setDoc(doc(db, 'customers', state.tenantId + '_' + customer), { name: customer, phone, tenantId: state.tenantId, createdAt: serverTimestamp() }, { merge: true });
+    // ወደ customer ታብ የሚገቡት order ያደረጉ ወይም ዕዳ (unpaid > 0.01) ያላቸው ብቻ ናቸው
+    if (customer && (isOrder || unpaid > 0.01)) {
+      await setDoc(
+        doc(db, 'customers', state.tenantId + '_' + customer),
+        { name: customer, phone, tenantId: state.tenantId, hasOrderOrDebt: true, createdAt: serverTimestamp() },
+        { merge: true }
+      );
     }
+
     const items = cart.map(c => ({ id: c.id, name: c.name, spec: c.spec, price: c.price, qty: c.qty, total: c.price * c.qty }));
-    await addDoc(collection(db, 'sales'), { tenantId: state.tenantId, customer, customerPhone: phone, jobNote, date: orderDate, items, total, paidAmount: paid, unpaidAmount: total - paid, paymentType, branch, status: 'completed', createdAt: serverTimestamp() });
+    await addDoc(collection(db, 'sales'), {
+      tenantId: state.tenantId,
+      entryType: isOrder ? 'order' : 'sale',
+      customer,
+      customerPhone: phone,
+      jobNote,
+      date: orderDate,
+      items,
+      total,
+      paidAmount: paid,
+      unpaidAmount: unpaid,
+      paymentType,
+      status: 'completed',
+      createdAt: serverTimestamp()
+    });
 
     for (const c of cart) {
       const prod = allItems.find(x => x.id === c.id);
@@ -711,15 +1183,19 @@ async function completeOrder() {
       }
     }
 
-    showToast('✅ ሽያጭ / ትዕዛዝ ተመዝግቧል');
+    showToast(
+      furnLang === 'am'
+        ? (isOrder ? '✅ ትዕዛዝ ተመዝግቧል' : '✅ ሽያጭ ተመዝግቧል')
+        : (isOrder ? '✅ Order saved' : '✅ Sale completed')
+    );
     cart = []; renderCart();
-    document.getElementById('orderCustomer').value = '';
-    document.getElementById('orderPhone').value = '';
+    if (document.getElementById('orderCustomer')) document.getElementById('orderCustomer').value = '';
+    if (document.getElementById('orderPhone')) document.getElementById('orderPhone').value = '';
     if (document.getElementById('orderJobNote')) document.getElementById('orderJobNote').value = '';
-    document.getElementById('orderPaid').value = '';
-    document.getElementById('orderDate').value = todayStr();
-    document.getElementById('orderPaymentType').value = 'cash';
-  } catch (e) { showToast('❌ ስህተት: ' + e.message, 'error'); }
+    if (document.getElementById('orderPaid')) document.getElementById('orderPaid').value = '';
+    if (document.getElementById('orderDate')) document.getElementById('orderDate').value = todayStr();
+    if (document.getElementById('orderPaymentType')) document.getElementById('orderPaymentType').value = 'cash';
+  } catch (e) { showToast('❌ ' + e.message, 'error'); }
 }
 
 // ═══════════════════════════════════════════
@@ -744,8 +1220,6 @@ function renderOrders() {
   if (!el) return;
   const search = (document.getElementById('searchOrders')?.value || '').toLowerCase();
   let filtered = [...allSales];
-  const branchFilter = state.plan === 'pro' ? (document.getElementById('orderBranchFilter')?.value || 'all') : 'all';
-  if (branchFilter !== 'all') filtered = filtered.filter(o => o.branch === branchFilter);
   if (orderDateFilter === 'recent') {
     const today = todayStr();
     const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
@@ -761,12 +1235,13 @@ function renderOrders() {
   if (search) {
     filtered = filtered.filter(o =>
       (o.customer || '').toLowerCase().includes(search) ||
-      (o.jobNote || '').toLowerCase().includes(search)
+      (o.jobNote || '').toLowerCase().includes(search) ||
+      (o.items || []).some(i => (i.name || '').toLowerCase().includes(search))
     );
   }
 
   if (filtered.length === 0) {
-    el.innerHTML = '<div style="text-align:center; padding:40px; color:var(--text-muted);">📜 ምንም ሽያጭ ወይም ትዕዛዝ የለም</div>';
+    el.innerHTML = `<div style="text-align:center; padding:40px; color:var(--text-muted);">${t('noOrders')}</div>`;
     renderPagination('ordersPagination', 0, ordersPage, ordersPerPage, (p) => { ordersPage = p; renderOrders(); }, (pp) => { ordersPerPage = pp; ordersPage = 1; renderOrders(); });
     return;
   }
@@ -779,14 +1254,25 @@ function renderOrders() {
   el.innerHTML = paginated.map(o => {
     const itemsList = (o.items || []).map(i => `${esc(i.name)} × ${i.qty} = ${money(i.total)} ETB`).join('<br>');
     const unpaid = (o.unpaidAmount || 0);
+    const modeBadge = o.entryType === 'order'
+      ? `<span style="font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(245,158,11,0.15); color:var(--warning); font-weight:700;">${t('modeOrder')}</span>`
+      : `<span style="font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(16,185,129,0.15); color:var(--success); font-weight:700;">${t('modeSale')}</span>`;
+
+    const customerDisplay = o.customer
+      ? `<button type="button" onclick="window.showCustomerProfile('${escJs(o.customer)}')" style="background:none; border:none; padding:0; color:var(--primary); font-weight:700; font-size:14px; cursor:pointer; text-decoration:underline;">👤 ${esc(o.customer)}</button>`
+      : `<span class="order-card-customer">${furnLang === 'am' ? '🏷️ ዝግጁ ሽያጭ (Walk-in)' : '🏷️ Ready Sale (Walk-in)'}</span>`;
+
     return `<div class="order-card" style="border-left: 4px solid var(--primary);">
       <div class="order-card-header">
-        <div><div class="order-card-customer">👤 ${esc(o.customer || '-')}</div><div class="order-card-phone">📞 ${esc(o.customerPhone || '-')}${o.jobNote ? ` • 📝 ${esc(o.jobNote)}` : ''}</div>${o.branch ? `<div style="font-size:11px; color:var(--text-muted); margin-top:2px;">🏢 ${esc(o.branch)}</div>` : ''}</div>
+        <div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">${customerDisplay}${modeBadge}</div>
+          <div class="order-card-phone">${o.customerPhone ? `📞 ${esc(o.customerPhone)}` : ''}${o.jobNote ? `${o.customerPhone ? ' • ' : ''}📝 ${esc(o.jobNote)}` : ''}</div>
+        </div>
         <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;"><div class="order-card-pickup">📅 ${esc(o.date || '-')}</div></div>
       </div>
       <div class="order-card-items">${itemsList}</div>
       <div class="order-card-footer">
-        <div><span class="order-card-total">Total: ${money(o.total)} ETB</span><div style="margin-top:4px;"><span class="order-card-paid">✅ Paid: ${money(o.paidAmount || 0)}</span><span style="font-size:11px; color:var(--text-muted); margin-left:8px;">${o.paymentType === 'transfer' ? '🏦 Transfer' : '💵 Cash'}</span>${unpaid > 0.01 ? `<br><span class="order-card-unpaid">⚠️ Balance: ${money(unpaid)}</span>` : ''}</div></div>
+        <div><span class="order-card-total">${t('totalLbl')} ${money(o.total)} ETB</span><div style="margin-top:4px;"><span class="order-card-paid">✅ ${t('paidLbl')}: ${money(o.paidAmount || 0)}</span><span style="font-size:11px; color:var(--text-muted); margin-left:8px;">${o.paymentType === 'transfer' ? t('transferOpt') : t('cashOpt')}</span>${unpaid > 0.01 ? `<br><span class="order-card-unpaid">⚠️ ${t('unpaidBadge')}: ${money(unpaid)}</span>` : ''}</div></div>
       </div>
     </div>`;
   }).join('');
@@ -795,27 +1281,44 @@ function renderOrders() {
 }
 
 // ═══════════════════════════════════════════
-// 👥 CUSTOMERS
+// 👥 CUSTOMERS (ORDER ወይም ዕዳ ያላቸው ብቻ)
 // ═══════════════════════════════════════════
 function getCustomerStats(name) {
   const sales = allSales.filter(s => s.customer === name);
   const totalPaid = sales.reduce((s, x) => s + (x.paidAmount || 0), 0);
   const totalDebt = sales.reduce((s, x) => s + (x.unpaidAmount || 0), 0);
-  return { sales, totalPaid, totalDebt, orderCount: sales.length };
+  const hasOrder = sales.some(s => s.entryType === 'order');
+  return { sales, totalPaid, totalDebt, orderCount: sales.length, hasOrder };
+}
+
+function isEligibleCustomer(name) {
+  if (!name) return false;
+  const stats = getCustomerStats(name);
+  return stats.hasOrder || stats.totalDebt > 0.01;
 }
 
 function renderCustomersList() {
   const el = document.getElementById('customersListContainer');
   if (!el) return;
   const search = (document.getElementById('searchCustomers')?.value || '').toLowerCase();
-  const branchFilter = state.plan === 'pro' ? (document.getElementById('customerBranchFilter')?.value || 'all') : 'all';
   const map = {};
-  allCustomers.forEach(c => { map[c.name] = { name: c.name, phone: c.phone || '', id: c.id }; });
-  allSales.forEach(s => { if (!s.customer) return; if (!map[s.customer]) map[s.customer] = { name: s.customer, phone: s.customerPhone || '', id: null }; });
+
+  allSales.forEach(s => {
+    if (!s.customer) return;
+    if (!isEligibleCustomer(s.customer)) return;
+    if (!map[s.customer]) {
+      const saved = allCustomers.find(c => c.name === s.customer);
+      map[s.customer] = { name: s.customer, phone: saved?.phone || s.customerPhone || '', id: saved?.id || null };
+    }
+  });
+
   let list = Object.values(map);
-  if (branchFilter !== 'all') { list = list.filter(c => allSales.some(s => s.customer === c.name && s.branch === branchFilter)); }
   if (search) list = list.filter(c => c.name.toLowerCase().includes(search));
-  if (list.length === 0) { el.innerHTML = '<div style="text-align:center; padding:40px; color:var(--text-muted);">👥 ምንም ደንበኛ የለም</div>'; return; }
+  if (list.length === 0) {
+    el.innerHTML = `<div style="text-align:center; padding:40px; color:var(--text-muted);">${t('noCustomers')}</div>`;
+    renderPagination('customersPagination', 0, customersPage, customersPerPage, (p) => { customersPage = p; renderCustomersList(); }, (pp) => { customersPerPage = pp; customersPage = 1; renderCustomersList(); });
+    return;
+  }
 
   list.sort((a, b) => getCustomerStats(b.name).totalDebt - getCustomerStats(a.name).totalDebt);
   const totalPages = Math.ceil(list.length / customersPerPage);
@@ -825,7 +1328,7 @@ function renderCustomersList() {
 
   el.innerHTML = paginated.map(c => {
     const stats = getCustomerStats(c.name);
-    return `<div class="customer-card" onclick="window.showCustomerProfile('${escJs(c.name)}')"><div class="customer-row"><div class="customer-info"><div class="customer-name">👤 ${esc(c.name)}</div><div class="customer-meta">📞 ${esc(c.phone || '-')} | 🛒 ${stats.orderCount} sales | 💰 ${money(stats.totalPaid)} paid</div></div>${stats.totalDebt > 0.01 ? `<div class="customer-debt-badge">⚠️ ${money(stats.totalDebt)}</div>` : '<div style="color:var(--success); font-size:20px;">✓</div>'}</div></div>`;
+    return `<div class="customer-card" onclick="window.showCustomerProfile('${escJs(c.name)}')"><div class="customer-row"><div class="customer-info"><div class="customer-name">👤 ${esc(c.name)}</div><div class="customer-meta">📞 ${esc(c.phone || '-')} | 🛒 ${stats.orderCount} ${t('salesCountLbl')} | 💰 ${money(stats.totalPaid)} ${t('paidShortLbl')}</div></div>${stats.totalDebt > 0.01 ? `<div class="customer-debt-badge">⚠️ ${money(stats.totalDebt)}</div>` : '<div style="color:var(--success); font-size:20px;">✓</div>'}</div></div>`;
   }).join('');
 
   renderPagination('customersPagination', list.length, customersPage, customersPerPage, (p) => { customersPage = p; renderCustomersList(); }, (pp) => { customersPerPage = pp; customersPage = 1; renderCustomersList(); });
@@ -836,32 +1339,33 @@ function showCustomerProfile(name) {
   const stats = getCustomerStats(name);
   const custData = allCustomers.find(c => c.name === name) || {};
   const ordersHtml = stats.sales.length === 0
-    ? '<p style="text-align:center; color:var(--text-muted); padding:20px;">ምንም ግዢ የለም</p>'
+    ? `<p style="text-align:center; color:var(--text-muted); padding:20px;">${t('noPurchaseHist')}</p>`
     : [...stats.sales].sort((a, b) => new Date(b.date) - new Date(a.date)).map(o => {
       const unpaid = (o.unpaidAmount || 0);
-      return `<div class="history-item"><div class="history-row"><span class="history-date">📅 ${esc(o.date)}</span><span class="history-amount" style="color:var(--primary);">${money(o.total)} ETB</span></div><div class="history-items">${(o.items || []).map(i => `${esc(i.name)} × ${i.qty}`).join(' • ')}${o.jobNote ? ` • 📝 ${esc(o.jobNote)}` : ''}</div><div class="history-badge"><span style="color:var(--success); font-weight:600;">✅ Paid: ${money(o.paidAmount || 0)}</span>${unpaid > 0.01 ? ` | <span style="color:var(--danger); font-weight:600;">⚠️ Balance: ${money(unpaid)}</span>` : ''}</div></div>`;
+      const kindTag = o.entryType === 'order' ? `[${t('modeOrder')}]` : `[${t('modeSale')}]`;
+      return `<div class="history-item"><div class="history-row"><span class="history-date">📅 ${esc(o.date)} <small style="color:var(--text-muted);">${kindTag}</small></span><span class="history-amount" style="color:var(--primary);">${money(o.total)} ETB</span></div><div class="history-items">${(o.items || []).map(i => `${esc(i.name)} × ${i.qty}`).join(' • ')}${o.jobNote ? ` • 📝 ${esc(o.jobNote)}` : ''}</div><div class="history-badge"><span style="color:var(--success); font-weight:600;">✅ ${t('paidLbl')}: ${money(o.paidAmount || 0)}</span>${unpaid > 0.01 ? ` | <span style="color:var(--danger); font-weight:600;">⚠️ ${t('unpaidBadge')}: ${money(unpaid)}</span>` : ''}</div></div>`;
     }).join('');
 
   const bodyEl = document.getElementById('customerProfileBody');
   if (bodyEl) {
     bodyEl.innerHTML = `
-      <div class="profile-header"><div class="profile-avatar">👤</div><div class="profile-name">${esc(name)}</div><div class="profile-phone">📞 ${esc(custData.phone || '-')}</div></div>
-      <div class="profile-stats"><div class="profile-stat"><div class="label">Sales</div><div class="value">${stats.orderCount}</div></div><div class="profile-stat paid"><div class="label">Paid</div><div class="value">${money(stats.totalPaid)}</div></div><div class="profile-stat debt"><div class="label">Balance</div><div class="value">${money(stats.totalDebt)}</div></div></div>
+      <div class="profile-header"><div class="profile-avatar">👤</div><div class="profile-name">${esc(name)}</div><div class="profile-phone">📞 ${esc(custData.phone || stats.sales[0]?.customerPhone || '-')}</div></div>
+      <div class="profile-stats"><div class="profile-stat"><div class="label">${t('salesLabel')}</div><div class="value">${stats.orderCount}</div></div><div class="profile-stat paid"><div class="label">${t('paidLbl')}</div><div class="value">${money(stats.totalPaid)}</div></div><div class="profile-stat debt"><div class="label">${t('unpaidBadge')}</div><div class="value">${money(stats.totalDebt)}</div></div></div>
       ${stats.totalDebt > 0.01 ? `
         <div class="payment-form">
-          <h4>💰 Record Payment</h4>
-          <label class="field-label" style="margin-top:0;">💳 Payment Type</label>
-          <div class="payment-type-selector"><button type="button" class="payment-type-btn active" id="payTypeCash" onclick="window.setPaymentType('cash')">💵 Cash</button><button type="button" class="payment-type-btn" id="payTypeTransfer" onclick="window.setPaymentType('transfer')">🏦 Transfer</button></div>
+          <h4>${t('recordPayTitle')}</h4>
+          <label class="field-label" style="margin-top:0;">${t('payTypeLbl')}</label>
+          <div class="payment-type-selector"><button type="button" class="payment-type-btn active" id="payTypeCash" onclick="window.setPaymentType('cash')">${t('cashOpt')}</button><button type="button" class="payment-type-btn" id="payTypeTransfer" onclick="window.setPaymentType('transfer')">${t('transferOpt')}</button></div>
           <input type="hidden" id="paymentType" value="cash">
-          <label class="field-label">Amount (ETB) *</label>
+          <label class="field-label">${t('amountLbl')}</label>
           <input type="number" id="paymentAmount" placeholder="0.00" step="any" max="${stats.totalDebt}">
-          <label class="field-label">Date</label>
+          <label class="field-label">${t('dateLbl').replace(' *', '')}</label>
           <input type="date" id="paymentDate" value="${todayStr()}">
-          <button class="btn btn-success" onclick="window.recordPayment('${escJs(name)}')" style="margin-top:12px;">💾 Record Payment</button>
+          <button class="btn btn-success" onclick="window.recordPayment('${escJs(name)}')" style="margin-top:12px;">${t('recordPayBtn')}</button>
         </div>
       ` : ''}
-      <div class="history-section"><h4>📜 Purchase History</h4>${ordersHtml}</div>
-      <div style="display:flex; gap:8px; margin-top:16px;"><button class="btn btn-outline" onclick="window.editCustomer('${escJs(name)}')" style="margin-top:0;">✏️ Edit</button><button class="btn btn-danger" onclick="window.deleteCustomer('${escJs(name)}')" style="margin-top:0;">🗑️ Delete</button></div>
+      <div class="history-section"><h4>${t('purchaseHistTitle')}</h4>${ordersHtml}</div>
+      <div style="display:flex; gap:8px; margin-top:16px;"><button class="btn btn-outline" onclick="window.editCustomer('${escJs(name)}')" style="margin-top:0;">${t('editBtn')}</button><button class="btn btn-danger" onclick="window.deleteCustomer('${escJs(name)}')" style="margin-top:0;">${t('deleteBtn')}</button></div>
     `;
   }
   document.getElementById(PROFILE_MODAL_ID)?.classList.add('open');
@@ -882,10 +1386,10 @@ function recordPayment(name) {
   const amount = parseFloat(document.getElementById('paymentAmount').value);
   const date = document.getElementById('paymentDate').value;
   const paymentType = document.getElementById('paymentType').value;
-  if (isNaN(amount) || amount <= 0) return showToast('ትክክል ያለው ዋጋ ያስፈልጋል', 'error');
-  if (!date) return showToast('ቀን ያስፈልጋል', 'error');
+  if (isNaN(amount) || amount <= 0) return showToast(furnLang === 'am' ? 'ትክክል ያለው መጠን ያስፈልጋል' : 'Valid amount is required', 'error');
+  if (!date) return showToast(furnLang === 'am' ? 'ቀን ያስፈልጋል' : 'Date is required', 'error');
   const stats = getCustomerStats(name);
-  if (amount > stats.totalDebt) return showToast('ከቀሪ ክፍያ መብለጥ አይችልም', 'error');
+  if (amount > stats.totalDebt) return showToast(furnLang === 'am' ? 'ከቀሪ ክፍያ መብለጥ አይችልም' : 'Cannot exceed remaining balance', 'error');
 
   (async () => {
     try {
@@ -898,10 +1402,10 @@ function recordPayment(name) {
         remaining -= toPay;
       }
       await addDoc(collection(db, 'payments'), { tenantId: state.tenantId, customer: name, amount, date, paymentType, createdAt: serverTimestamp() });
-      showToast(`✅ ${money(amount)} ETB ተከፍሏል`);
+      showToast(furnLang === 'am' ? `✅ ${money(amount)} ETB ተከፍሏል` : `✅ ${money(amount)} ETB recorded`);
       closeCustomerProfile();
       setTimeout(() => showCustomerProfile(name), 300);
-    } catch (e) { showToast('❌ ስህተት: ' + e.message, 'error'); }
+    } catch (e) { showToast('❌ ' + e.message, 'error'); }
   })();
 }
 
@@ -922,7 +1426,7 @@ function closeEditCustomerModal() {
 async function saveEditedCustomer() {
   const name = document.getElementById('editCustName').value.trim();
   const phone = document.getElementById('editCustPhone').value.trim();
-  if (!name) return showToast('ስም ያስፈልጋል', 'error');
+  if (!name) return showToast(furnLang === 'am' ? 'ስም ያስፈልጋል' : 'Name is required', 'error');
   try {
     if (editingCustomerName) {
       await setDoc(doc(db, 'customers', state.tenantId + '_' + name), { name, phone, tenantId: state.tenantId, updatedAt: serverTimestamp() }, { merge: true });
@@ -934,18 +1438,19 @@ async function saveEditedCustomer() {
         for (const o of orders) if (o.customerPhone !== phone) await updateDoc(doc(db, 'sales', o.id), { customerPhone: phone });
       }
     }
-    showToast('✅ ተሻሽሏል');
+    showToast(furnLang === 'am' ? '✅ ተሻሽሏል' : '✅ Updated');
     closeEditCustomerModal();
-  } catch (e) { showToast('❌ ስህተት: ' + e.message, 'error'); }
+  } catch (e) { showToast('❌ ' + e.message, 'error'); }
 }
 
 async function deleteCustomer(name) {
-  if (!confirm(`"${name}" ን ማጥፋት? (Sales አይጠፉም)`)) return;
+  const msg = furnLang === 'am' ? `"${name}" ን ከደንበኞች ዝርዝር ማጥፋት? (የሽያጭ ታሪክ አይጠፋም)` : `Remove "${name}" from customers? (Sales history stays)`;
+  if (!confirm(msg)) return;
   try {
     await deleteDoc(doc(db, 'customers', state.tenantId + '_' + name));
-    showToast('✅ ተጠፍቷል');
+    showToast(furnLang === 'am' ? '✅ ተጠፍቷል' : '✅ Deleted');
     closeCustomerProfile();
-  } catch (e) { showToast('❌ ስህተት', 'error'); }
+  } catch (e) { showToast('❌ Error', 'error'); }
 }
 
 // ═══════════════════════════════════════════
@@ -956,18 +1461,17 @@ async function addExpense() {
   const amount = parseFloat(document.getElementById('expAmount').value);
   const date = document.getElementById('expDate').value;
   const note = document.getElementById('expNote').value.trim();
-  const branch = state.plan === 'pro' ? (document.getElementById('expBranch')?.value || 'Main') : 'Main';
-  if (!category) return showToast('Category ያስፈልጋል', 'error');
-  if (isNaN(amount) || amount <= 0) return showToast('ትክክል ያለው ዋጋ ያስፈልጋል', 'error');
-  if (!date) return showToast('ቀን ያስፈልጋል', 'error');
+  if (!category) return showToast(furnLang === 'am' ? 'ምድብ ያስፈልጋል' : 'Category is required', 'error');
+  if (isNaN(amount) || amount <= 0) return showToast(furnLang === 'am' ? 'ትክክል ያለው መጠን ያስፈልጋል' : 'Valid amount is required', 'error');
+  if (!date) return showToast(furnLang === 'am' ? 'ቀን ያስፈልጋል' : 'Date is required', 'error');
   try {
-    await addDoc(collection(db, 'expenses'), { tenantId: state.tenantId, category, amount, date, note, branch, createdAt: serverTimestamp() });
+    await addDoc(collection(db, 'expenses'), { tenantId: state.tenantId, category, amount, date, note, createdAt: serverTimestamp() });
     document.getElementById('expCategory').value = '';
     document.getElementById('expAmount').value = '';
     document.getElementById('expNote').value = '';
     document.getElementById('expDate').value = todayStr();
-    showToast('✅ ወጪ ተመዝግቧል');
-  } catch (e) { showToast('❌ ስህተት: ' + e.message, 'error'); }
+    showToast(furnLang === 'am' ? '✅ ወጪ ተመዝግቧል' : '✅ Expense saved');
+  } catch (e) { showToast('❌ ' + e.message, 'error'); }
 }
 
 function setExpenseDateFilter(filter, btn) {
@@ -985,8 +1489,9 @@ function setExpenseDateFilter(filter, btn) {
 }
 
 async function deleteExpense(id) {
-  if (!confirm('ወጪውን ማጥፋት?')) return;
-  try { await deleteDoc(doc(db, 'expenses', id)); showToast('✅ ተጠፍቷል'); } catch (e) { showToast('❌ ስህተት', 'error'); }
+  const msg = furnLang === 'am' ? 'ወጪውን ማጥፋት?' : 'Delete this expense?';
+  if (!confirm(msg)) return;
+  try { await deleteDoc(doc(db, 'expenses', id)); showToast(furnLang === 'am' ? '✅ ተጠፍቷል' : '✅ Deleted'); } catch (e) { showToast('❌ Error', 'error'); }
 }
 
 function renderExpenses() {
@@ -1013,7 +1518,7 @@ function renderExpenses() {
   if (document.getElementById('expAllTotal')) document.getElementById('expAllTotal').textContent = money(allTotal);
 
   if (filtered.length === 0) {
-    el.innerHTML = '<div style="text-align:center; padding:30px; color:var(--text-muted);">💸 ምንም ወጪ የለም</div>';
+    el.innerHTML = `<div style="text-align:center; padding:30px; color:var(--text-muted);">${t('noExpenses')}</div>`;
     renderPagination('expensesPagination', 0, expensesPage, expensesPerPage, (p) => { expensesPage = p; renderExpenses(); }, (pp) => { expensesPerPage = pp; expensesPage = 1; renderExpenses(); });
     return;
   }
@@ -1023,7 +1528,7 @@ function renderExpenses() {
   const start = (expensesPage - 1) * expensesPerPage;
   const paginated = filtered.slice(start, start + expensesPerPage);
 
-  el.innerHTML = paginated.map(e => `<div style="display:flex; justify-content:space-between; align-items:center; padding:12px; border-bottom:1px solid var(--border); gap:12px;"><div style="flex:1; min-width:0;"><div style="font-weight:600; font-size:13px; color:var(--text-main);">${esc(e.category)}</div><div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">📅 ${esc(e.date)}${e.note ? ' • 📝 ' + esc(e.note) : ''}${e.branch && state.plan === 'pro' ? ` • 🏢 ${esc(e.branch)}` : ''}</div></div><div style="font-weight:800; font-size:14px; color:var(--danger); white-space:nowrap;">${money(e.amount)} ETB</div><button onclick="window.deleteExpense('${e.id}')" style="background:rgba(239,68,68,0.1); color:var(--danger); padding:4px 8px; border-radius:6px; border:none; cursor:pointer;">🗑️</button></div>`).join('');
+  el.innerHTML = paginated.map(e => `<div style="display:flex; justify-content:space-between; align-items:center; padding:12px; border-bottom:1px solid var(--border); gap:12px;"><div style="flex:1; min-width:0;"><div style="font-weight:600; font-size:13px; color:var(--text-main);">${esc(e.category)}</div><div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">📅 ${esc(e.date)}${e.note ? ' • 📝 ' + esc(e.note) : ''}</div></div><div style="font-weight:800; font-size:14px; color:var(--danger); white-space:nowrap;">${money(e.amount)} ETB</div><button onclick="window.deleteExpense('${e.id}')" style="background:rgba(239,68,68,0.1); color:var(--danger); padding:4px 8px; border-radius:6px; border:none; cursor:pointer;">🗑️</button></div>`).join('');
 
   renderPagination('expensesPagination', filtered.length, expensesPage, expensesPerPage, (p) => { expensesPage = p; renderExpenses(); }, (pp) => { expensesPerPage = pp; expensesPage = 1; renderExpenses(); });
 }
@@ -1043,15 +1548,13 @@ function setReportType(type, btn) {
 
 function renderReports() {
   if (!document.getElementById('repRevenue')) return;
-  let prefix = todayStr(); let label = 'Daily';
-  if (reportType === 'daily') { prefix = document.getElementById('reportDate').value || todayStr(); label = `Daily (${prefix})`; }
-  else if (reportType === 'monthly') { prefix = document.getElementById('reportMonth').value || thisMonthStr(); label = `Monthly (${prefix})`; }
-  else { prefix = document.getElementById('reportYear').value || thisYearStr(); label = `Yearly (${prefix})`; }
+  let prefix = todayStr(); let label = t('dailyLbl');
+  if (reportType === 'daily') { prefix = document.getElementById('reportDate').value || todayStr(); label = `${t('dailyLbl')} (${prefix})`; }
+  else if (reportType === 'monthly') { prefix = document.getElementById('reportMonth').value || thisMonthStr(); label = `${t('monthlyLbl')} (${prefix})`; }
+  else { prefix = document.getElementById('reportYear').value || thisYearStr(); label = `${t('yearlyLbl')} (${prefix})`; }
 
-  const branchFilter = state.plan === 'pro' ? (document.getElementById('reportBranch')?.value || 'all') : 'all';
-  let periodSales = allSales.filter(o => (o.date || '').startsWith(prefix));
-  let periodExpenses = allExpenses.filter(e => (e.date || '').startsWith(prefix));
-  if (branchFilter !== 'all') { periodSales = periodSales.filter(o => o.branch === branchFilter); periodExpenses = periodExpenses.filter(e => e.branch === branchFilter); }
+  const periodSales = allSales.filter(o => (o.date || '').startsWith(prefix));
+  const periodExpenses = allExpenses.filter(e => (e.date || '').startsWith(prefix));
 
   const revenue = periodSales.reduce((s, o) => s + (o.paidAmount || 0), 0);
   const expenses = periodExpenses.reduce((s, e) => s + (e.amount || 0), 0);
@@ -1076,8 +1579,8 @@ async function saveSettings() {
     await updateDoc(doc(db, 'tenants', state.tenantId), { name, phone });
     const hdr = document.getElementById('hdrBusinessName');
     if (hdr && name) hdr.textContent = name;
-    showToast('✅ ተቀምጧል');
-  } catch (e) { showToast('❌ ስህተት: ' + e.message, 'error'); }
+    showToast(furnLang === 'am' ? '✅ ተቀምጧል' : '✅ Saved');
+  } catch (e) { showToast('❌ ' + e.message, 'error'); }
 }
 
 // ═══════════════════════════════════════════
@@ -1087,5 +1590,5 @@ function renderPagination(containerId, totalItems, currentPage, perPage, onPageC
   const el = document.getElementById(containerId);
   if (!el) return;
   const totalPages = Math.max(1, Math.ceil(totalItems / perPage));
-  el.innerHTML = `<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:12px;"><span style="font-size:12px; color:var(--text-muted);">Show</span><select onchange="(${onPerPageChange.toString()})(parseInt(this.value))" style="width:auto; padding:4px 8px; font-size:12px; border-radius:6px;">${[10, 25, 50].map(n => `<option value="${n}" ${n === perPage ? 'selected' : ''}>${n}</option>`).join('')}</select><span style="font-size:12px; color:var(--text-muted);">| ${totalItems} total | Page ${currentPage} of ${totalPages}</span><button onclick="(${onPageChange.toString()})(${currentPage - 1})" ${currentPage <= 1 ? 'disabled' : ''} style="padding:4px 10px; font-size:12px; border-radius:6px; border:1px solid var(--border); background:var(--card-bg); color:var(--text-main); cursor:pointer;">← Prev</button><button onclick="(${onPageChange.toString()})(${currentPage + 1})" ${currentPage >= totalPages ? 'disabled' : ''} style="padding:4px 10px; font-size:12px; border-radius:6px; border:1px solid var(--border); background:var(--card-bg); color:var(--text-main); cursor:pointer;">Next →</button></div>`;
+  el.innerHTML = `<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:12px;"><span style="font-size:12px; color:var(--text-muted);">${t('showLbl')}</span><select onchange="(${onPerPageChange.toString()})(parseInt(this.value))" style="width:auto; padding:4px 8px; font-size:12px; border-radius:6px;">${[10, 25, 50].map(n => `<option value="${n}" ${n === perPage ? 'selected' : ''}>${n}</option>`).join('')}</select><span style="font-size:12px; color:var(--text-muted);">| ${totalItems} ${t('totalLblShort')} | ${t('pageLbl')} ${currentPage} ${t('ofLbl')} ${totalPages}</span><button onclick="(${onPageChange.toString()})(${currentPage - 1})" ${currentPage <= 1 ? 'disabled' : ''} style="padding:4px 10px; font-size:12px; border-radius:6px; border:1px solid var(--border); background:var(--card-bg); color:var(--text-main); cursor:pointer;">${t('prevBtn')}</button><button onclick="(${onPageChange.toString()})(${currentPage + 1})" ${currentPage >= totalPages ? 'disabled' : ''} style="padding:4px 10px; font-size:12px; border-radius:6px; border:1px solid var(--border); background:var(--card-bg); color:var(--text-main); cursor:pointer;">${t('nextBtn')}</button></div>`;
 }
