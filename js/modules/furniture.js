@@ -36,6 +36,7 @@ let itemPerPage = 10, ordersPerPage = 10, customersPerPage = 10, expensesPerPage
 
 let openCategories = new Set();
 let orderDateFilter = 'recent';
+let orderStatusFilter = 'all'; // 'all' | 'ordered' | 'delivered'
 let expenseDateFilter = 'recent';
 let reportType = 'daily';
 
@@ -86,8 +87,9 @@ const I18N = {
     phoneLbl: '📞 ስልክ ቁጥር',
     phonePh: '+251...',
     jobNoteLbl: '🪵 የትዕዛዝ / የማድረሻ ማስታወሻ',
-    jobNotePh: 'ለምሳሌ፡ ልዩ መጠን፣ ቀለም፣ የማድረሻ ቀን...',
+    jobNotePh: 'ለምሳሌ፡ ልዩ መጠን፣ ቀለም፣ ዝርዝር...',
     dateLbl: '📅 ቀን *',
+    deliveryDateLbl: '🚚 የማስረከቢያ ቀን (Delivery Date) *',
     payTypeLbl: '💳 የክፍያ ዘዴ',
     cashOpt: '💵 ጥሬ ገንዘብ (Cash)',
     transferOpt: '🏦 ባንክ ማስተላለፍ (Transfer)',
@@ -106,6 +108,14 @@ const I18N = {
     dateChip: 'በቀን',
     monthChip: 'በወር',
     allChip: 'ሁሉም',
+    statusAllChip: 'ሁሉም ሁኔታ',
+    statusOrderedChip: '⏳ በትዕዛዝ ላይ (Ordered)',
+    statusDeliveredChip: '✅ የደረሰ (Delivered)',
+    statusOrderedBadge: '⏳ በትዕዛዝ ላይ (Ordered)',
+    statusDeliveredBadge: '✅ ተረክቧል (Delivered)',
+    markDeliveredBtn: '🚚 ተረክቧል በል (Deliver)',
+    markOrderedBtn: '↩️ ወደ Order መልስ',
+    orderStatusLbl: '📦 የትዕዛዝ ሁኔታ (Status)',
     noOrders: '📜 ምንም ሽያጭ ወይም ትዕዛዝ የለም',
     paidLbl: 'ተከፍሏል',
     unpaidBadge: 'ቀሪ ዕዳ',
@@ -215,9 +225,10 @@ const I18N = {
     customerPh: 'Customer name *',
     phoneLbl: '📞 Phone',
     phonePh: '+251...',
-    jobNoteLbl: '🪵 Order / Delivery Note',
-    jobNotePh: 'e.g. Custom size, color, delivery date...',
+    jobNoteLbl: '🪵 Order / Specification Note',
+    jobNotePh: 'e.g. Custom size, color, details...',
     dateLbl: '📅 Date *',
+    deliveryDateLbl: '🚚 Delivery Date *',
     payTypeLbl: '💳 Payment Type',
     cashOpt: '💵 Cash',
     transferOpt: '🏦 Transfer',
@@ -236,6 +247,14 @@ const I18N = {
     dateChip: 'Date',
     monthChip: 'Month',
     allChip: 'All',
+    statusAllChip: 'All Status',
+    statusOrderedChip: '⏳ Ordered',
+    statusDeliveredChip: '✅ Delivered',
+    statusOrderedBadge: '⏳ Ordered',
+    statusDeliveredBadge: '✅ Delivered',
+    markDeliveredBtn: '🚚 Mark Delivered',
+    markOrderedBtn: '↩️ Set Ordered',
+    orderStatusLbl: '📦 Order Status',
     noOrders: '📜 No sales or orders found',
     paidLbl: 'Paid',
     unpaidBadge: 'Balance',
@@ -365,7 +384,7 @@ function applyLanguageToDOM() {
   setPh('orderPhone', t('phonePh'));
   setText('posJobNoteLbl', t('jobNoteLbl'));
   setPh('orderJobNote', t('jobNotePh'));
-  setText('posDateLbl', t('dateLbl'));
+  setText('posDateLbl', saleMode === 'order' ? t('deliveryDateLbl') : t('dateLbl'));
   setText('posPayTypeLbl', t('payTypeLbl'));
   const paySel = document.getElementById('orderPaymentType');
   if (paySel && paySel.options.length >= 2) {
@@ -386,6 +405,12 @@ function applyLanguageToDOM() {
     chips[1].textContent = t('dateChip');
     chips[2].textContent = t('monthChip');
     chips[3].textContent = t('allChip');
+  }
+  const statusChips = document.querySelectorAll('#orderStatusChips .date-chip');
+  if (statusChips.length >= 3) {
+    statusChips[0].textContent = t('statusAllChip');
+    statusChips[1].textContent = t('statusOrderedChip');
+    statusChips[2].textContent = t('statusDeliveredChip');
   }
 
   setText('customersPanelTitle', t('customersTitle'));
@@ -462,7 +487,12 @@ function applyLanguageToDOM() {
   setText('editSaleCustLbl', t('customerLbl'));
   setText('editSalePhoneLbl', t('phoneLbl'));
   setText('editSaleNoteLbl', t('jobNoteLbl'));
-  setText('editSaleDateLbl', t('dateLbl'));
+  setText('editSaleStatusLbl', t('orderStatusLbl'));
+  const statusSel = document.getElementById('editSaleOrderStatus');
+  if (statusSel && statusSel.options.length >= 2) {
+    statusSel.options[0].text = t('statusOrderedBadge');
+    statusSel.options[1].text = t('statusDeliveredBadge');
+  }
   setText('editSalePayTypeLbl', t('payTypeLbl'));
   const editPaySel = document.getElementById('editSalePaymentType');
   if (editPaySel && editPaySel.options.length >= 2) {
@@ -595,6 +625,13 @@ const FURNITURE_MODALS_HTML = `
       <input type="text" id="editSalePhone" placeholder="+251...">
       <label class="field-label" id="editSaleNoteLbl">🪵 የትዕዛዝ / የማድረሻ ማስታወሻ</label>
       <input type="text" id="editSaleNote" placeholder="Note...">
+      <div id="editSaleStatusWrapper">
+        <label class="field-label" id="editSaleStatusLbl">📦 የትዕዛዝ ሁኔታ (Status)</label>
+        <select id="editSaleOrderStatus">
+          <option value="ordered">⏳ በትዕዛዝ ላይ (Ordered)</option>
+          <option value="delivered">✅ ተረክቧል (Delivered)</option>
+        </select>
+      </div>
       <label class="field-label" id="editSaleDateLbl">📅 ቀን *</label>
       <input type="date" id="editSaleDate">
       <label class="field-label" id="editSalePayTypeLbl">💳 የክፍያ ዘዴ</label>
@@ -671,7 +708,7 @@ export const FurnitureModule = {
               <label class="field-label" id="posCustLbl" style="margin-top:0;">👤 ደንበኛ ስም *</label>
               <input type="text" id="orderCustomer" placeholder="የደንበኛ ስም ያስገቡ *" list="customerList" style="margin-bottom:8px;"><datalist id="customerList"></datalist>
               <label class="field-label" id="posPhoneLbl">📞 ስልክ ቁጥር</label><input type="text" id="orderPhone" placeholder="+251..." style="margin-bottom:8px;">
-              <label class="field-label" id="posJobNoteLbl">🪵 የትዕዛዝ / የማድረሻ ማስታወሻ</label><input type="text" id="orderJobNote" placeholder="ለምሳሌ፡ ልዩ መጠን፣ ቀለም፣ የማድረሻ ቀን..." style="margin-bottom:8px;">
+              <label class="field-label" id="posJobNoteLbl">🪵 የትዕዛዝ / የማድረሻ ማስታወሻ</label><input type="text" id="orderJobNote" placeholder="ለምሳሌ፡ ልዩ መጠን፣ ቀለም፣ ዝርዝር..." style="margin-bottom:8px;">
             </div>
             <label class="field-label" id="posDateLbl" style="margin-top:0;">📅 ቀን *</label><input type="date" id="orderDate" style="margin-bottom:8px;">
             <label class="field-label" id="posPayTypeLbl">💳 የክፍያ ዘዴ</label><select id="orderPaymentType" style="margin-bottom:8px;"><option value="cash">💵 ጥሬ ገንዘብ (Cash)</option><option value="transfer">🏦 ባንክ ማስተላለፍ (Transfer)</option></select>
@@ -697,11 +734,16 @@ export const FurnitureModule = {
       <div class="card">
         <div class="card-title"><span id="ordersPanelTitle">📜 የሽያጭ እና የትዕዛዝ ታሪክ</span></div>
         <div class="filter-bar"><input type="text" id="searchOrders" placeholder="🔍 ደንበኛ ወይም ማስታወሻ ፈልግ..." oninput="window.fnOrdersSearch()"></div>
-        <div class="date-filter-chips" id="orderDateChips">
+        <div class="date-filter-chips" id="orderDateChips" style="margin-bottom:8px;">
           <button class="date-chip active" onclick="window.setOrderDateFilter('recent', this)">የቅርብ ጊዜ</button>
           <button class="date-chip" onclick="window.setOrderDateFilter('date', this)">በቀን</button>
           <button class="date-chip" onclick="window.setOrderDateFilter('month', this)">በወር</button>
           <button class="date-chip" onclick="window.setOrderDateFilter('all', this)">ሁሉም</button>
+        </div>
+        <div class="date-filter-chips" id="orderStatusChips">
+          <button class="date-chip active" onclick="window.setOrderStatusFilter('all', this)">ሁሉም ሁኔታ</button>
+          <button class="date-chip" onclick="window.setOrderStatusFilter('ordered', this)">⏳ በትዕዛዝ ላይ (Ordered)</button>
+          <button class="date-chip" onclick="window.setOrderStatusFilter('delivered', this)">✅ የደረሰ (Delivered)</button>
         </div>
         <div id="orderDatePicker" style="display:none; margin-bottom:12px;"><input type="date" id="orderFilterDate" onchange="window.fnOrdersSearch()"><input type="month" id="orderFilterMonth" onchange="window.fnOrdersSearch()" style="display:none;"></div>
         <div id="ordersList"></div>
@@ -834,6 +876,8 @@ export const FurnitureModule = {
     window.completeOrder = completeOrder;
 
     window.setOrderDateFilter = setOrderDateFilter;
+    window.setOrderStatusFilter = setOrderStatusFilter;
+    window.toggleOrderDeliveryStatus = toggleOrderDeliveryStatus;
     window.renderOrders = renderOrders;
     window.openEditSaleModal = openEditSaleModal;
     window.closeEditSaleModal = closeEditSaleModal;
@@ -919,13 +963,14 @@ export const FurnitureModule = {
     editingItemId = null; editingCustomerName = null; currentCustomerName = null; editingSaleId = null;
     saleMode = 'sale';
     itemPage = 1; ordersPage = 1; customersPage = 1; expensesPage = 1;
-    openCategories = new Set(); orderDateFilter = 'recent'; expenseDateFilter = 'recent'; reportType = 'daily';
+    openCategories = new Set(); orderDateFilter = 'recent'; orderStatusFilter = 'all'; expenseDateFilter = 'recent'; reportType = 'daily';
 
     const fnNames = [
       'setFurnLang', 'toggleFurnLang', 'setSaleMode',
       'openFurnItemModal', 'closeFurnItemModal', 'saveFurnItem', 'deleteFurnItem',
       'toggleCategory', 'renderFurnItemList', 'renderPOSProducts', 'addToCart', 'updateCartQty',
-      'removeFromCart', 'clearCart', 'updateUnpaidDisplay', 'completeOrder', 'setOrderDateFilter',
+      'removeFromCart', 'clearCart', 'updateUnpaidDisplay', 'completeOrder',
+      'setOrderDateFilter', 'setOrderStatusFilter', 'toggleOrderDeliveryStatus',
       'renderOrders', 'openEditSaleModal', 'closeEditSaleModal', 'saveEditedSale', 'deleteSaleOrder',
       'renderCustomersList', 'showCustomerProfile', 'closeCustomerProfile',
       'setPaymentType', 'recordPayment', 'editCustomer', 'closeEditCustomerModal',
@@ -971,10 +1016,24 @@ async function loadAllData(appState) {
 // ═══════════════════════════════════════════
 // 🧠 HELPERS
 // ═══════════════════════════════════════════
+function getPaymentEffectiveDate(sale) {
+  // ለ Order፡ የገንዘብ መግቢያ/ሪፖርት ቀን ትዕዛዙ የተመዘገበበት ቀን (orderDate) ሲሆን፣ date ግን የማስረከቢያ ቀን (delivery date) ነው
+  if (sale.entryType === 'order') {
+    return normalizeDateStr(sale.orderDate) || normalizeDateStr(sale.createdAt) || normalizeDateStr(sale.date);
+  }
+  return normalizeDateStr(sale.date);
+}
+
+function getOrderStatus(sale) {
+  if (sale.entryType !== 'order') return 'delivered';
+  if (sale.orderStatus === 'delivered' || sale.status === 'delivered') return 'delivered';
+  return 'ordered';
+}
+
 function updateMobileHome() {
   const today = todayStr();
   const orderSales = allSales
-    .filter(s => normalizeDateStr(s.date) === today)
+    .filter(s => getPaymentEffectiveDate(s) === today)
     .reduce((s, o) => s + (parseFloat(o.paidAmount) || 0), 0);
   const extraPayments = allPayments
     .filter(p => normalizeDateStr(p.date) === today)
@@ -1133,6 +1192,7 @@ function updateSaleModeUI() {
   const custFields = document.getElementById('orderCustomerFields');
   const payInputs = document.getElementById('orderPaymentInputs');
   const submitBtn = document.getElementById('completeOrderBtn');
+  const dateLbl = document.getElementById('posDateLbl');
 
   if (saleBtn) {
     saleBtn.classList.toggle('btn-primary', !isOrder);
@@ -1144,6 +1204,7 @@ function updateSaleModeUI() {
   }
   if (custFields) custFields.style.display = isOrder ? 'block' : 'none';
   if (payInputs) payInputs.style.display = isOrder ? 'block' : 'none';
+  if (dateLbl) dateLbl.textContent = isOrder ? t('deliveryDateLbl') : t('dateLbl');
   if (submitBtn) submitBtn.textContent = isOrder ? t('completeOrderBtn') : t('completeSaleBtn');
 }
 
@@ -1221,14 +1282,19 @@ async function completeOrder() {
   const customer = isOrder ? (document.getElementById('orderCustomer')?.value.trim() || '') : '';
   const phone = isOrder ? (document.getElementById('orderPhone')?.value.trim() || '') : '';
   const jobNote = isOrder ? (document.getElementById('orderJobNote')?.value.trim() || '') : '';
-  const orderDate = normalizeDateStr(document.getElementById('orderDate')?.value) || todayStr();
+  const selectedDate = normalizeDateStr(document.getElementById('orderDate')?.value) || todayStr();
   const paymentType = document.getElementById('orderPaymentType')?.value || 'cash';
 
   if (isOrder && !customer) {
     return showToast(furnLang === 'am' ? 'ለትዕዛዝ የደንበኛ ስም ያስፈልጋል' : 'Customer name is required for orders', 'error');
   }
-  if (!orderDate) {
-    return showToast(furnLang === 'am' ? 'ቀን ያስፈልጋል' : 'Date is required', 'error');
+  if (!selectedDate) {
+    return showToast(
+      furnLang === 'am'
+        ? (isOrder ? 'የማስረከቢያ ቀን ያስፈልጋል' : 'ቀን ያስፈልጋል')
+        : (isOrder ? 'Delivery date is required' : 'Date is required'),
+      'error'
+    );
   }
   if (cart.length === 0) {
     return showToast(furnLang === 'am' ? 'ጋሪው ባዶ ነው' : 'Cart is empty', 'error');
@@ -1254,21 +1320,30 @@ async function completeOrder() {
       total: (parseFloat(c.price) || 0) * (parseFloat(c.qty) || 1)
     }));
 
-    await addDoc(collection(db, 'sales'), {
+    // ለ Order: `date` የማስረከቢያ ቀን (Delivery Date) ብቻ ነው፤ `orderDate` ደግሞ ትዕዛዙ የተመዘገበበት (እና ቅድመ ክፍያ የገባበት) የዛሬ ቀን ነው
+    const salePayload = {
       tenantId: state.tenantId,
       entryType: isOrder ? 'order' : 'sale',
       customer,
       customerPhone: phone,
       jobNote,
-      date: orderDate,
+      date: selectedDate,
       items,
       total,
       paidAmount: paid,
       unpaidAmount: unpaid,
       paymentType,
-      status: 'completed',
+      status: isOrder ? 'ordered' : 'completed',
       createdAt: serverTimestamp()
-    });
+    };
+
+    if (isOrder) {
+      salePayload.deliveryDate = selectedDate;
+      salePayload.orderDate = todayStr();
+      salePayload.orderStatus = 'ordered';
+    }
+
+    await addDoc(collection(db, 'sales'), salePayload);
 
     if (customer && (isOrder || unpaid > 0.01)) {
       try {
@@ -1313,7 +1388,7 @@ async function completeOrder() {
 }
 
 // ═══════════════════════════════════════════
-// 📜 SALES & ORDERS HISTORY (EDIT & DELETE)
+// 📜 SALES & ORDERS HISTORY (STATUS, EDIT & DELETE)
 // ═══════════════════════════════════════════
 function setOrderDateFilter(filter, btn) {
   orderDateFilter = filter;
@@ -1329,18 +1404,53 @@ function setOrderDateFilter(filter, btn) {
   renderOrders();
 }
 
+function setOrderStatusFilter(status, btn) {
+  orderStatusFilter = status;
+  document.querySelectorAll('#orderStatusChips .date-chip').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  ordersPage = 1;
+  renderOrders();
+}
+
+async function toggleOrderDeliveryStatus(id) {
+  const sale = allSales.find(s => s.id === id);
+  if (!sale || sale.entryType !== 'order') return;
+  const currentStatus = getOrderStatus(sale);
+  const nextStatus = currentStatus === 'delivered' ? 'ordered' : 'delivered';
+  try {
+    const payload = {
+      orderStatus: nextStatus,
+      status: nextStatus,
+      updatedAt: serverTimestamp()
+    };
+    if (nextStatus === 'delivered') {
+      payload.deliveredAt = todayStr();
+    }
+    await updateDoc(doc(db, 'sales', id), payload);
+    showToast(
+      furnLang === 'am'
+        ? (nextStatus === 'delivered' ? '✅ ትዕዛዙ ተረክቧል (Delivered)' : '⏳ ወደ በትዕዛዝ ላይ (Ordered) ተመልሷል')
+        : (nextStatus === 'delivered' ? '✅ Marked as Delivered' : '⏳ Marked as Ordered')
+    );
+  } catch (e) {
+    showToast('❌ ' + e.message, 'error');
+  }
+}
+
 function renderOrders() {
   const el = document.getElementById('ordersList');
   if (!el) return;
   const search = (document.getElementById('searchOrders')?.value || '').toLowerCase();
   let filtered = [...allSales];
+
   if (orderDateFilter === 'recent') {
     const today = todayStr();
     const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
     const yesterdayStr = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
     filtered = filtered.filter(o => {
       const d = normalizeDateStr(o.date);
-      return d === today || d === yesterdayStr || o.entryType === 'order';
+      const od = getPaymentEffectiveDate(o);
+      return d === today || d === yesterdayStr || od === today || od === yesterdayStr || o.entryType === 'order';
     });
   } else if (orderDateFilter === 'date') {
     const d = document.getElementById('orderFilterDate').value;
@@ -1349,6 +1459,13 @@ function renderOrders() {
     const m = document.getElementById('orderFilterMonth').value;
     if (m) filtered = filtered.filter(o => normalizeDateStr(o.date).startsWith(m));
   }
+
+  if (orderStatusFilter === 'ordered') {
+    filtered = filtered.filter(o => o.entryType === 'order' && getOrderStatus(o) === 'ordered');
+  } else if (orderStatusFilter === 'delivered') {
+    filtered = filtered.filter(o => o.entryType === 'order' && getOrderStatus(o) === 'delivered');
+  }
+
   if (search) {
     filtered = filtered.filter(o =>
       (o.customer || '').toLowerCase().includes(search) ||
@@ -1369,28 +1486,48 @@ function renderOrders() {
   const paginated = filtered.slice(start, start + ordersPerPage);
 
   el.innerHTML = paginated.map(o => {
+    const isOrder = o.entryType === 'order';
     const itemsList = (o.items || []).map(i => `${esc(i.name)} × ${i.qty} = ${money(i.total)} ETB`).join('<br>');
     const unpaid = (parseFloat(o.unpaidAmount) || 0);
-    const modeBadge = o.entryType === 'order'
+    const status = getOrderStatus(o);
+
+    const modeBadge = isOrder
       ? `<span style="font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(245,158,11,0.15); color:var(--warning); font-weight:700;">${t('modeOrder')}</span>`
       : `<span style="font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(16,185,129,0.15); color:var(--success); font-weight:700;">${t('modeSale')}</span>`;
+
+    const statusBadge = isOrder
+      ? (status === 'delivered'
+          ? `<span style="font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(16,185,129,0.16); color:var(--success); font-weight:700;">${t('statusDeliveredBadge')}</span>`
+          : `<span style="font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(59,130,246,0.16); color:var(--info); font-weight:700;">${t('statusOrderedBadge')}</span>`)
+      : '';
+
+    const deliverActionBtn = isOrder
+      ? (status === 'delivered'
+          ? `<button type="button" onclick="window.toggleOrderDeliveryStatus('${o.id}')" style="background:rgba(245,158,11,0.14); color:var(--warning); padding:6px 10px; border-radius:8px; border:none; cursor:pointer; font-size:12px; font-weight:600;">${t('markOrderedBtn')}</button>`
+          : `<button type="button" onclick="window.toggleOrderDeliveryStatus('${o.id}')" style="background:rgba(16,185,129,0.16); color:var(--success); padding:6px 10px; border-radius:8px; border:none; cursor:pointer; font-size:12px; font-weight:700;">${t('markDeliveredBtn')}</button>`)
+      : '';
+
+    const dateBadgeLabel = isOrder
+      ? `🚚 ${furnLang === 'am' ? 'ማስረከቢያ' : 'Delivery'}: ${esc(normalizeDateStr(o.date) || '-')}`
+      : `📅 ${esc(normalizeDateStr(o.date) || '-')}`;
 
     const customerDisplay = o.customer
       ? `<button type="button" onclick="window.showCustomerProfile('${escJs(o.customer)}')" style="background:none; border:none; padding:0; color:var(--primary); font-weight:700; font-size:14px; cursor:pointer; text-decoration:underline;">👤 ${esc(o.customer)}</button>`
       : `<span class="order-card-customer">${furnLang === 'am' ? '🏷️ ዝግጁ ሽያጭ (Walk-in)' : '🏷️ Ready Sale (Walk-in)'}</span>`;
 
-    return `<div class="order-card" style="border-left: 4px solid var(--primary);">
+    return `<div class="order-card" style="border-left: 4px solid ${isOrder ? (status === 'delivered' ? 'var(--success)' : 'var(--warning)') : 'var(--primary)'};">
       <div class="order-card-header">
         <div>
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">${customerDisplay}${modeBadge}</div>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">${customerDisplay}${modeBadge}${statusBadge}</div>
           <div class="order-card-phone">${o.customerPhone ? `📞 ${esc(o.customerPhone)}` : ''}${o.jobNote ? `${o.customerPhone ? ' • ' : ''}📝 ${esc(o.jobNote)}` : ''}</div>
         </div>
-        <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;"><div class="order-card-pickup">📅 ${esc(normalizeDateStr(o.date) || '-')}</div></div>
+        <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;"><div class="order-card-pickup">${dateBadgeLabel}</div></div>
       </div>
       <div class="order-card-items">${itemsList}</div>
       <div class="order-card-footer">
         <div><span class="order-card-total">${t('totalLbl')} ${money(o.total)} ETB</span><div style="margin-top:4px;"><span class="order-card-paid">✅ ${t('paidLbl')}: ${money(o.paidAmount || 0)}</span><span style="font-size:11px; color:var(--text-muted); margin-left:8px;">${o.paymentType === 'transfer' ? t('transferOpt') : t('cashOpt')}</span>${unpaid > 0.01 ? `<br><span class="order-card-unpaid">⚠️ ${t('unpaidBadge')}: ${money(unpaid)}</span>` : ''}</div></div>
-        <div style="display:flex; gap:6px;">
+        <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+          ${deliverActionBtn}
           <button type="button" onclick="window.openEditSaleModal('${o.id}')" style="background:rgba(59,130,246,0.12); color:var(--info); padding:6px 10px; border-radius:8px; border:none; cursor:pointer; font-size:12px; font-weight:600;">${t('editBtn')}</button>
           <button type="button" onclick="window.deleteSaleOrder('${o.id}')" style="background:rgba(239,68,68,0.12); color:var(--danger); padding:6px 10px; border-radius:8px; border:none; cursor:pointer; font-size:12px; font-weight:600;">${t('deleteBtn')}</button>
         </div>
@@ -1405,12 +1542,21 @@ function openEditSaleModal(id) {
   const sale = allSales.find(s => s.id === id);
   if (!sale) return;
   editingSaleId = id;
+  const isOrder = sale.entryType === 'order';
   document.getElementById('editSaleModalTitle').textContent = t('editSaleTitle');
   document.getElementById('editSaleTotalPreview').textContent = `${t('totalLbl')} ${money(sale.total || 0)} ETB`;
   document.getElementById('editSaleCustomer').value = sale.customer || '';
   document.getElementById('editSalePhone').value = sale.customerPhone || '';
   document.getElementById('editSaleNote').value = sale.jobNote || '';
+  document.getElementById('editSaleDateLbl').textContent = isOrder ? t('deliveryDateLbl') : t('dateLbl');
   document.getElementById('editSaleDate').value = normalizeDateStr(sale.date) || todayStr();
+
+  const statusWrap = document.getElementById('editSaleStatusWrapper');
+  if (statusWrap) statusWrap.style.display = isOrder ? 'block' : 'none';
+  if (document.getElementById('editSaleOrderStatus')) {
+    document.getElementById('editSaleOrderStatus').value = getOrderStatus(sale);
+  }
+
   document.getElementById('editSalePaymentType').value = sale.paymentType || 'cash';
   document.getElementById('editSalePaid').value = sale.paidAmount ?? (sale.total || 0);
   document.getElementById('saveEditedSaleBtn').textContent = t('saveChangesBtn');
@@ -1427,11 +1573,13 @@ async function saveEditedSale() {
   const sale = allSales.find(s => s.id === editingSaleId);
   if (!sale) return;
 
+  const isOrder = sale.entryType === 'order';
   const customer = document.getElementById('editSaleCustomer').value.trim();
   const customerPhone = document.getElementById('editSalePhone').value.trim();
   const jobNote = document.getElementById('editSaleNote').value.trim();
   const date = normalizeDateStr(document.getElementById('editSaleDate').value);
   const paymentType = document.getElementById('editSalePaymentType').value || 'cash';
+  const orderStatus = isOrder ? (document.getElementById('editSaleOrderStatus')?.value || 'ordered') : 'completed';
   const total = parseFloat(sale.total) || 0;
   let paidAmount = parseFloat(document.getElementById('editSalePaid').value);
   if (isNaN(paidAmount) || paidAmount < 0) paidAmount = 0;
@@ -1442,7 +1590,7 @@ async function saveEditedSale() {
   const unpaidAmount = Math.max(0, total - paidAmount);
 
   try {
-    await updateDoc(doc(db, 'sales', editingSaleId), {
+    const updatePayload = {
       customer,
       customerPhone,
       jobNote,
@@ -1451,9 +1599,20 @@ async function saveEditedSale() {
       paidAmount,
       unpaidAmount,
       updatedAt: serverTimestamp()
-    });
+    };
 
-    if (customer && (sale.entryType === 'order' || unpaidAmount > 0.01)) {
+    if (isOrder) {
+      updatePayload.deliveryDate = date;
+      updatePayload.orderStatus = orderStatus;
+      updatePayload.status = orderStatus;
+      if (!sale.orderDate) {
+        updatePayload.orderDate = normalizeDateStr(sale.createdAt) || todayStr();
+      }
+    }
+
+    await updateDoc(doc(db, 'sales', editingSaleId), updatePayload);
+
+    if (customer && (isOrder || unpaidAmount > 0.01)) {
       await setDoc(
         doc(db, 'customers', state.tenantId + '_' + customer),
         { name: customer, phone: customerPhone, tenantId: state.tenantId, hasOrderOrDebt: true, updatedAt: serverTimestamp() },
@@ -1544,8 +1703,15 @@ function showCustomerProfile(name) {
     ? `<p style="text-align:center; color:var(--text-muted); padding:20px;">${t('noPurchaseHist')}</p>`
     : [...stats.sales].sort((a, b) => new Date(b.date) - new Date(a.date)).map(o => {
       const unpaid = (parseFloat(o.unpaidAmount) || 0);
-      const kindTag = o.entryType === 'order' ? `[${t('modeOrder')}]` : `[${t('modeSale')}]`;
-      return `<div class="history-item"><div class="history-row"><span class="history-date">📅 ${esc(normalizeDateStr(o.date))} <small style="color:var(--text-muted);">${kindTag}</small></span><span class="history-amount" style="color:var(--primary);">${money(o.total)} ETB</span></div><div class="history-items">${(o.items || []).map(i => `${esc(i.name)} × ${i.qty}`).join(' • ')}${o.jobNote ? ` • 📝 ${esc(o.jobNote)}` : ''}</div><div class="history-badge"><span style="color:var(--success); font-weight:600;">✅ ${t('paidLbl')}: ${money(o.paidAmount || 0)}</span>${unpaid > 0.01 ? ` | <span style="color:var(--danger); font-weight:600;">⚠️ ${t('unpaidBadge')}: ${money(unpaid)}</span>` : ''}</div></div>`;
+      const isOrder = o.entryType === 'order';
+      const status = getOrderStatus(o);
+      const kindTag = isOrder
+        ? `[${t('modeOrder')} • ${status === 'delivered' ? t('statusDeliveredBadge') : t('statusOrderedBadge')}]`
+        : `[${t('modeSale')}]`;
+      const dateText = isOrder
+        ? `🚚 ${furnLang === 'am' ? 'ማስረከቢያ' : 'Delivery'}: ${esc(normalizeDateStr(o.date))}`
+        : `📅 ${esc(normalizeDateStr(o.date))}`;
+      return `<div class="history-item"><div class="history-row"><span class="history-date">${dateText} <small style="color:var(--text-muted);">${kindTag}</small></span><span class="history-amount" style="color:var(--primary);">${money(o.total)} ETB</span></div><div class="history-items">${(o.items || []).map(i => `${esc(i.name)} × ${i.qty}`).join(' • ')}${o.jobNote ? ` • 📝 ${esc(o.jobNote)}` : ''}</div><div class="history-badge"><span style="color:var(--success); font-weight:600;">✅ ${t('paidLbl')}: ${money(o.paidAmount || 0)}</span>${unpaid > 0.01 ? ` | <span style="color:var(--danger); font-weight:600;">⚠️ ${t('unpaidBadge')}: ${money(unpaid)}</span>` : ''}</div></div>`;
     }).join('');
 
   const bodyEl = document.getElementById('customerProfileBody');
@@ -1758,7 +1924,7 @@ function renderReports() {
   else if (reportType === 'monthly') { prefix = document.getElementById('reportMonth').value || thisMonthStr(); label = `${t('monthlyLbl')} (${prefix})`; }
   else { prefix = document.getElementById('reportYear').value || thisYearStr(); label = `${t('yearlyLbl')} (${prefix})`; }
 
-  const periodSales = allSales.filter(o => normalizeDateStr(o.date).startsWith(prefix));
+  const periodSales = allSales.filter(o => getPaymentEffectiveDate(o).startsWith(prefix));
   const periodExpenses = allExpenses.filter(e => normalizeDateStr(e.date).startsWith(prefix));
   const periodPayments = allPayments.filter(p => normalizeDateStr(p.date).startsWith(prefix));
 
