@@ -317,6 +317,16 @@ function t(key) {
   return (I18N[furnLang] && I18N[furnLang][key]) || I18N.am[key] || I18N.en[key] || key;
 }
 
+function normalizeDateStr(val) {
+  if (!val) return '';
+  if (typeof val === 'string') return val.trim().slice(0, 10);
+  if (val.toDate && typeof val.toDate === 'function') {
+    const d = val.toDate();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  return '';
+}
+
 function detectInitialLang() {
   const saved = localStorage.getItem('hanitech_lang') || localStorage.getItem('furn_lang') || state?.lang;
   if (saved === 'en' || saved === 'am') {
@@ -963,10 +973,16 @@ async function loadAllData(appState) {
 // ═══════════════════════════════════════════
 function updateMobileHome() {
   const today = todayStr();
-  const orderSales = allSales.filter(s => s.date === today).reduce((s, o) => s + (o.paidAmount || 0), 0);
-  const extraPayments = allPayments.filter(p => p.date === today).reduce((s, p) => s + (p.amount || 0), 0);
+  const orderSales = allSales
+    .filter(s => normalizeDateStr(s.date) === today)
+    .reduce((s, o) => s + (parseFloat(o.paidAmount) || 0), 0);
+  const extraPayments = allPayments
+    .filter(p => normalizeDateStr(p.date) === today)
+    .reduce((s, p) => s + (parseFloat(p.amount) || 0), 0);
   const todaySales = orderSales + extraPayments;
-  const todayExpenses = allExpenses.filter(e => e.date === today).reduce((s, e) => s + (e.amount || 0), 0);
+  const todayExpenses = allExpenses
+    .filter(e => normalizeDateStr(e.date) === today)
+    .reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
   const todayProfit = todaySales - todayExpenses;
   const el1 = document.getElementById('mobTodaySales'); if (el1) el1.textContent = money(todaySales);
   const el2 = document.getElementById('mobTodayExpenses'); if (el2) el2.textContent = money(todayExpenses);
@@ -1201,12 +1217,11 @@ function updateUnpaidDisplay() {
 }
 
 async function completeOrder() {
-async function completeOrder() {
   const isOrder = saleMode === 'order';
   const customer = isOrder ? (document.getElementById('orderCustomer')?.value.trim() || '') : '';
   const phone = isOrder ? (document.getElementById('orderPhone')?.value.trim() || '') : '';
   const jobNote = isOrder ? (document.getElementById('orderJobNote')?.value.trim() || '') : '';
-  const orderDate = (document.getElementById('orderDate')?.value || '').trim() || todayStr();
+  const orderDate = normalizeDateStr(document.getElementById('orderDate')?.value) || todayStr();
   const paymentType = document.getElementById('orderPaymentType')?.value || 'cash';
 
   if (isOrder && !customer) {
@@ -1297,7 +1312,6 @@ async function completeOrder() {
   }
 }
 
-
 // ═══════════════════════════════════════════
 // 📜 SALES & ORDERS HISTORY (EDIT & DELETE)
 // ═══════════════════════════════════════════
@@ -1323,14 +1337,17 @@ function renderOrders() {
   if (orderDateFilter === 'recent') {
     const today = todayStr();
     const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayStr = yesterday.toISOString().split('T')[0];
-    filtered = filtered.filter(o => o.date === today || o.date === yesterdayStr);
+    const yesterdayStr = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
+    filtered = filtered.filter(o => {
+      const d = normalizeDateStr(o.date);
+      return d === today || d === yesterdayStr || o.entryType === 'order';
+    });
   } else if (orderDateFilter === 'date') {
     const d = document.getElementById('orderFilterDate').value;
-    if (d) filtered = filtered.filter(o => o.date === d);
+    if (d) filtered = filtered.filter(o => normalizeDateStr(o.date) === d);
   } else if (orderDateFilter === 'month') {
     const m = document.getElementById('orderFilterMonth').value;
-    if (m) filtered = filtered.filter(o => (o.date || '').startsWith(m));
+    if (m) filtered = filtered.filter(o => normalizeDateStr(o.date).startsWith(m));
   }
   if (search) {
     filtered = filtered.filter(o =>
@@ -1353,7 +1370,7 @@ function renderOrders() {
 
   el.innerHTML = paginated.map(o => {
     const itemsList = (o.items || []).map(i => `${esc(i.name)} × ${i.qty} = ${money(i.total)} ETB`).join('<br>');
-    const unpaid = (o.unpaidAmount || 0);
+    const unpaid = (parseFloat(o.unpaidAmount) || 0);
     const modeBadge = o.entryType === 'order'
       ? `<span style="font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(245,158,11,0.15); color:var(--warning); font-weight:700;">${t('modeOrder')}</span>`
       : `<span style="font-size:11px; padding:2px 8px; border-radius:999px; background:rgba(16,185,129,0.15); color:var(--success); font-weight:700;">${t('modeSale')}</span>`;
@@ -1368,7 +1385,7 @@ function renderOrders() {
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">${customerDisplay}${modeBadge}</div>
           <div class="order-card-phone">${o.customerPhone ? `📞 ${esc(o.customerPhone)}` : ''}${o.jobNote ? `${o.customerPhone ? ' • ' : ''}📝 ${esc(o.jobNote)}` : ''}</div>
         </div>
-        <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;"><div class="order-card-pickup">📅 ${esc(o.date || '-')}</div></div>
+        <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;"><div class="order-card-pickup">📅 ${esc(normalizeDateStr(o.date) || '-')}</div></div>
       </div>
       <div class="order-card-items">${itemsList}</div>
       <div class="order-card-footer">
@@ -1393,7 +1410,7 @@ function openEditSaleModal(id) {
   document.getElementById('editSaleCustomer').value = sale.customer || '';
   document.getElementById('editSalePhone').value = sale.customerPhone || '';
   document.getElementById('editSaleNote').value = sale.jobNote || '';
-  document.getElementById('editSaleDate').value = sale.date || todayStr();
+  document.getElementById('editSaleDate').value = normalizeDateStr(sale.date) || todayStr();
   document.getElementById('editSalePaymentType').value = sale.paymentType || 'cash';
   document.getElementById('editSalePaid').value = sale.paidAmount ?? (sale.total || 0);
   document.getElementById('saveEditedSaleBtn').textContent = t('saveChangesBtn');
@@ -1413,14 +1430,14 @@ async function saveEditedSale() {
   const customer = document.getElementById('editSaleCustomer').value.trim();
   const customerPhone = document.getElementById('editSalePhone').value.trim();
   const jobNote = document.getElementById('editSaleNote').value.trim();
-  const date = document.getElementById('editSaleDate').value;
+  const date = normalizeDateStr(document.getElementById('editSaleDate').value);
   const paymentType = document.getElementById('editSalePaymentType').value || 'cash';
   const total = parseFloat(sale.total) || 0;
   let paidAmount = parseFloat(document.getElementById('editSalePaid').value);
   if (isNaN(paidAmount) || paidAmount < 0) paidAmount = 0;
 
   if (!date) return showToast(furnLang === 'am' ? 'ቀን ያስፈልጋል' : 'Date is required', 'error');
-  if (paidAmount > total) return showToast(furnLang === 'am' ? 'የተከፈለው ከጠቅላላ መብለጥ አይችልም' : 'Paid amount cannot exceed total', 'error');
+  if (paidAmount > total + 0.0001) return showToast(furnLang === 'am' ? 'የተከፈለው ከጠቅላላ መብለጥ አይችልም' : 'Paid amount cannot exceed total', 'error');
 
   const unpaidAmount = Math.max(0, total - paidAmount);
 
@@ -1465,8 +1482,8 @@ async function deleteSaleOrder(id) {
 // ═══════════════════════════════════════════
 function getCustomerStats(name) {
   const sales = allSales.filter(s => s.customer === name);
-  const totalPaid = sales.reduce((s, x) => s + (x.paidAmount || 0), 0);
-  const totalDebt = sales.reduce((s, x) => s + (x.unpaidAmount || 0), 0);
+  const totalPaid = sales.reduce((s, x) => s + (parseFloat(x.paidAmount) || 0), 0);
+  const totalDebt = sales.reduce((s, x) => s + (parseFloat(x.unpaidAmount) || 0), 0);
   const hasOrder = sales.some(s => s.entryType === 'order');
   return { sales, totalPaid, totalDebt, orderCount: sales.length, hasOrder };
 }
@@ -1526,9 +1543,9 @@ function showCustomerProfile(name) {
   const ordersHtml = stats.sales.length === 0
     ? `<p style="text-align:center; color:var(--text-muted); padding:20px;">${t('noPurchaseHist')}</p>`
     : [...stats.sales].sort((a, b) => new Date(b.date) - new Date(a.date)).map(o => {
-      const unpaid = (o.unpaidAmount || 0);
+      const unpaid = (parseFloat(o.unpaidAmount) || 0);
       const kindTag = o.entryType === 'order' ? `[${t('modeOrder')}]` : `[${t('modeSale')}]`;
-      return `<div class="history-item"><div class="history-row"><span class="history-date">📅 ${esc(o.date)} <small style="color:var(--text-muted);">${kindTag}</small></span><span class="history-amount" style="color:var(--primary);">${money(o.total)} ETB</span></div><div class="history-items">${(o.items || []).map(i => `${esc(i.name)} × ${i.qty}`).join(' • ')}${o.jobNote ? ` • 📝 ${esc(o.jobNote)}` : ''}</div><div class="history-badge"><span style="color:var(--success); font-weight:600;">✅ ${t('paidLbl')}: ${money(o.paidAmount || 0)}</span>${unpaid > 0.01 ? ` | <span style="color:var(--danger); font-weight:600;">⚠️ ${t('unpaidBadge')}: ${money(unpaid)}</span>` : ''}</div></div>`;
+      return `<div class="history-item"><div class="history-row"><span class="history-date">📅 ${esc(normalizeDateStr(o.date))} <small style="color:var(--text-muted);">${kindTag}</small></span><span class="history-amount" style="color:var(--primary);">${money(o.total)} ETB</span></div><div class="history-items">${(o.items || []).map(i => `${esc(i.name)} × ${i.qty}`).join(' • ')}${o.jobNote ? ` • 📝 ${esc(o.jobNote)}` : ''}</div><div class="history-badge"><span style="color:var(--success); font-weight:600;">✅ ${t('paidLbl')}: ${money(o.paidAmount || 0)}</span>${unpaid > 0.01 ? ` | <span style="color:var(--danger); font-weight:600;">⚠️ ${t('unpaidBadge')}: ${money(unpaid)}</span>` : ''}</div></div>`;
     }).join('');
 
   const bodyEl = document.getElementById('customerProfileBody');
@@ -1569,21 +1586,24 @@ function setPaymentType(type) {
 
 function recordPayment(name) {
   const amount = parseFloat(document.getElementById('paymentAmount').value);
-  const date = document.getElementById('paymentDate').value;
+  const date = normalizeDateStr(document.getElementById('paymentDate').value);
   const paymentType = document.getElementById('paymentType').value;
   if (isNaN(amount) || amount <= 0) return showToast(furnLang === 'am' ? 'ትክክል ያለው መጠን ያስፈልጋል' : 'Valid amount is required', 'error');
   if (!date) return showToast(furnLang === 'am' ? 'ቀን ያስፈልጋል' : 'Date is required', 'error');
   const stats = getCustomerStats(name);
-  if (amount > stats.totalDebt) return showToast(furnLang === 'am' ? 'ከቀሪ ክፍያ መብለጥ አይችልም' : 'Cannot exceed remaining balance', 'error');
+  if (amount > stats.totalDebt + 0.0001) return showToast(furnLang === 'am' ? 'ከቀሪ ክፍያ መብለጥ አይችልም' : 'Cannot exceed remaining balance', 'error');
 
   (async () => {
     try {
       let remaining = amount;
-      const unpaidOrders = [...stats.sales].filter(o => (o.unpaidAmount || 0) > 0.01).sort((a, b) => new Date(a.date) - new Date(b.date));
+      const unpaidOrders = [...stats.sales].filter(o => (parseFloat(o.unpaidAmount) || 0) > 0.01).sort((a, b) => new Date(a.date) - new Date(b.date));
       for (const order of unpaidOrders) {
         if (remaining <= 0) break;
-        const toPay = Math.min(remaining, order.unpaidAmount);
-        await updateDoc(doc(db, 'sales', order.id), { paidAmount: (order.paidAmount || 0) + toPay, unpaidAmount: order.unpaidAmount - toPay });
+        const toPay = Math.min(remaining, parseFloat(order.unpaidAmount) || 0);
+        await updateDoc(doc(db, 'sales', order.id), {
+          paidAmount: (parseFloat(order.paidAmount) || 0) + toPay,
+          unpaidAmount: Math.max(0, (parseFloat(order.unpaidAmount) || 0) - toPay)
+        });
         remaining -= toPay;
       }
       await addDoc(collection(db, 'payments'), { tenantId: state.tenantId, customer: name, amount, date, paymentType, createdAt: serverTimestamp() });
@@ -1644,7 +1664,7 @@ async function deleteCustomer(name) {
 async function addExpense() {
   const category = document.getElementById('expCategory').value.trim();
   const amount = parseFloat(document.getElementById('expAmount').value);
-  const date = document.getElementById('expDate').value;
+  const date = normalizeDateStr(document.getElementById('expDate').value);
   const note = document.getElementById('expNote').value.trim();
   if (!category) return showToast(furnLang === 'am' ? 'ምድብ ያስፈልጋል' : 'Category is required', 'error');
   if (isNaN(amount) || amount <= 0) return showToast(furnLang === 'am' ? 'ትክክል ያለው መጠን ያስፈልጋል' : 'Valid amount is required', 'error');
@@ -1686,19 +1706,19 @@ function renderExpenses() {
   let filtered = [...allExpenses];
   if (expenseDateFilter === 'recent') {
     const today = todayStr();
-    filtered = filtered.filter(e => e.date === today);
+    filtered = filtered.filter(e => normalizeDateStr(e.date) === today);
   } else if (expenseDateFilter === 'date') {
     const d = document.getElementById('expenseFilterDate').value;
-    if (d) filtered = filtered.filter(e => e.date === d);
+    if (d) filtered = filtered.filter(e => normalizeDateStr(e.date) === d);
   } else if (expenseDateFilter === 'month') {
     const m = document.getElementById('expenseFilterMonth').value;
-    if (m) filtered = filtered.filter(e => (e.date || '').startsWith(m));
+    if (m) filtered = filtered.filter(e => normalizeDateStr(e.date).startsWith(m));
   }
   if (search) filtered = filtered.filter(e => (e.category || '').toLowerCase().includes(search) || (e.note || '').toLowerCase().includes(search));
   filtered.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
 
-  const filteredTotal = filtered.reduce((s, e) => s + (e.amount || 0), 0);
-  const allTotal = allExpenses.reduce((s, e) => s + (e.amount || 0), 0);
+  const filteredTotal = filtered.reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
+  const allTotal = allExpenses.reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
   if (document.getElementById('expMonthTotal')) document.getElementById('expMonthTotal').textContent = money(filteredTotal);
   if (document.getElementById('expAllTotal')) document.getElementById('expAllTotal').textContent = money(allTotal);
 
@@ -1713,7 +1733,7 @@ function renderExpenses() {
   const start = (expensesPage - 1) * expensesPerPage;
   const paginated = filtered.slice(start, start + expensesPerPage);
 
-  el.innerHTML = paginated.map(e => `<div style="display:flex; justify-content:space-between; align-items:center; padding:12px; border-bottom:1px solid var(--border); gap:12px;"><div style="flex:1; min-width:0;"><div style="font-weight:600; font-size:13px; color:var(--text-main);">${esc(e.category)}</div><div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">📅 ${esc(e.date)}${e.note ? ' • 📝 ' + esc(e.note) : ''}</div></div><div style="font-weight:800; font-size:14px; color:var(--danger); white-space:nowrap;">${money(e.amount)} ETB</div><button onclick="window.deleteExpense('${e.id}')" style="background:rgba(239,68,68,0.1); color:var(--danger); padding:4px 8px; border-radius:6px; border:none; cursor:pointer;">🗑️</button></div>`).join('');
+  el.innerHTML = paginated.map(e => `<div style="display:flex; justify-content:space-between; align-items:center; padding:12px; border-bottom:1px solid var(--border); gap:12px;"><div style="flex:1; min-width:0;"><div style="font-weight:600; font-size:13px; color:var(--text-main);">${esc(e.category)}</div><div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">📅 ${esc(normalizeDateStr(e.date))}${e.note ? ' • 📝 ' + esc(e.note) : ''}</div></div><div style="font-weight:800; font-size:14px; color:var(--danger); white-space:nowrap;">${money(e.amount)} ETB</div><button onclick="window.deleteExpense('${e.id}')" style="background:rgba(239,68,68,0.1); color:var(--danger); padding:4px 8px; border-radius:6px; border:none; cursor:pointer;">🗑️</button></div>`).join('');
 
   renderPagination('expensesPagination', filtered.length, expensesPage, expensesPerPage, (p) => { expensesPage = p; renderExpenses(); }, (pp) => { expensesPerPage = pp; expensesPage = 1; renderExpenses(); });
 }
@@ -1738,15 +1758,24 @@ function renderReports() {
   else if (reportType === 'monthly') { prefix = document.getElementById('reportMonth').value || thisMonthStr(); label = `${t('monthlyLbl')} (${prefix})`; }
   else { prefix = document.getElementById('reportYear').value || thisYearStr(); label = `${t('yearlyLbl')} (${prefix})`; }
 
-  const periodSales = allSales.filter(o => (o.date || '').startsWith(prefix));
-  const periodExpenses = allExpenses.filter(e => (e.date || '').startsWith(prefix));
+  const periodSales = allSales.filter(o => normalizeDateStr(o.date).startsWith(prefix));
+  const periodExpenses = allExpenses.filter(e => normalizeDateStr(e.date).startsWith(prefix));
+  const periodPayments = allPayments.filter(p => normalizeDateStr(p.date).startsWith(prefix));
 
-  const revenue = periodSales.reduce((s, o) => s + (o.paidAmount || 0), 0);
-  const expenses = periodExpenses.reduce((s, e) => s + (e.amount || 0), 0);
-  const unpaid = periodSales.reduce((s, o) => s + (o.unpaidAmount || 0), 0);
+  const salesRevenue = periodSales.reduce((s, o) => s + (parseFloat(o.paidAmount) || 0), 0);
+  const extraPaymentsRevenue = periodPayments.reduce((s, p) => s + (parseFloat(p.amount) || 0), 0);
+  const revenue = salesRevenue + extraPaymentsRevenue;
+  const expenses = periodExpenses.reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
+  const unpaid = periodSales.reduce((s, o) => s + (parseFloat(o.unpaidAmount) || 0), 0);
   const profit = revenue - expenses;
-  const cashTotal = periodSales.filter(o => (o.paymentType || 'cash') === 'cash').reduce((s, o) => s + (o.paidAmount || 0), 0);
-  const transferTotal = periodSales.filter(o => o.paymentType === 'transfer').reduce((s, o) => s + (o.paidAmount || 0), 0);
+
+  const cashSales = periodSales.filter(o => (o.paymentType || 'cash') === 'cash').reduce((s, o) => s + (parseFloat(o.paidAmount) || 0), 0);
+  const cashPayments = periodPayments.filter(p => (p.paymentType || 'cash') === 'cash').reduce((s, p) => s + (parseFloat(p.amount) || 0), 0);
+  const cashTotal = cashSales + cashPayments;
+
+  const transferSales = periodSales.filter(o => o.paymentType === 'transfer').reduce((s, o) => s + (parseFloat(o.paidAmount) || 0), 0);
+  const transferPayments = periodPayments.filter(p => p.paymentType === 'transfer').reduce((s, p) => s + (parseFloat(p.amount) || 0), 0);
+  const transferTotal = transferSales + transferPayments;
 
   document.getElementById('repRevenue').textContent = money(revenue);
   document.getElementById('repExpenses').textContent = money(expenses);
